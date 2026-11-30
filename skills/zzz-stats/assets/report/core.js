@@ -556,8 +556,27 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
      * 角色池这次垫抽恰好是 0，所以旧口径没露馅；换个号就会系统性偏非，称号也会跟着偏。
      */
     const effectivePulls = Math.max(0, officialPulls - pity);
-    const perGold = golds.length ? effectivePulls / golds.length : null;
+    // 完整性只对原始金记录与官方统计核对，不拿轮次模型自身作缺数据的证据。
+    const recordedPulls = golds.reduce((s, g) => s + g.count, 0);
+    const recordedUp = golds.filter(g => g.isUp).length;
+    const officialGolds = num(stats?.s_count);
+    const officialUp = num(stats?.up_count);
+    const known = [num(stats?.total_count), num(stats?.next_s_cur_times), officialGolds, officialUp]
+      .every(v => v != null && Number.isFinite(v) && v >= 0);
+    const validRecords = golds.every(g => Number.isInteger(g.count) && g.count >= 0
+      && Number.isInteger(g.sort) && g.sort > 0);
+    const missingDetails = known && validRecords && golds.length <= officialGolds
+      && recordedPulls <= effectivePulls && (!ch.has5050 || recordedUp <= officialUp)
+      && golds.length < officialGolds;
+    // 官方可以省略从未抽过的频道：空明细视作无记录；有明细但无统计只是不确定，不是矛盾。
+    const missingStats = stats == null;
+    const complete = (missingStats && golds.length === 0) || (known && validRecords && golds.length === officialGolds
+      && (!ch.has5050 || recordedUp === officialUp) && recordedPulls === effectivePulls);
+    const integrity = { complete, missingStats, missingDetails, recordedPulls, recordedGolds: golds.length, recordedUp,
+      message: complete ? null : `${ch.label}：数据不完整（明细 ${golds.length} 金 / 官方 ${officialGolds ?? '未知'} 金；明细 ${recordedPulls} 抽 / 官方已结算 ${known ? effectivePulls : '未知'} 抽），请重新采集` };
+    const perGold = complete && golds.length ? effectivePulls / golds.length : null;
     return {
+      integrity,
       ...ch,
       golds,
       rounds,
@@ -585,10 +604,19 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
   // 音擎频段：十连多金要和角色池合并统计（见下面的 multiGold 注释）
   const weapon = channelReports.find((c) => c.key === 'weapon_up');
   const charRounds = character.rounds;
-  // 每 UP 均同样扣垫抽：分母是「已经结算的金」，垫着的抽数还没换来金，不该摊进去
-  const pullsPerUp = charRounds.length ? character.effectivePulls / charRounds.length : null;
+  const dataIntegrity = {
+    complete: channelReports.every(c => c.integrity.complete),
+    message: null,
+    issues: channelReports.filter(c => !c.integrity.complete).map(c => c.integrity.message),
+  };
+  if (!dataIntegrity.complete) dataIntegrity.message = '数据不完整，无法判定';
+  else if (channelReports.every(c => c.officialPulls === 0 && c.golds.length === 0)) {
+    dataIntegrity.message = '暂无抽卡记录，无法判定';
+  }
+  // 全账号有缺口时不判称号/欧非标签，也不混用完整分子与残缺分母。
+  const pullsPerUp = dataIntegrity.complete && charRounds.length ? character.effectivePulls / charRounds.length : null;
   const winRate = cumulativeWinRate(charRounds);
-  const finalWinRate = winRate.length ? winRate[winRate.length - 1] : null;
+  const finalWinRate = dataIntegrity.complete && winRate.length ? winRate[winRate.length - 1] : null;
 
   /*
    * 轨迹形状（谷底 / 涨幅 / 非↔欧横跳）—— 供「翻身的非酋」「薛定谔的非酋」两个标签使用。
@@ -680,7 +708,7 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
 
   const metrics = {
     channelLabel: character.label,
-    pulls: character.stats.pulls,
+    pulls: character.officialPulls,
     goldCount: character.golds.length,
     upCount: charRounds.length,
     pullsPerUp: pullsPerUp == null ? null : Math.round(pullsPerUp * 10) / 10,
@@ -908,7 +936,7 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
     return out;
   }
 
-  const rawTags = evaluateTags();
+  const rawTags = dataIntegrity.complete ? evaluateTags() : [];
 
   /*
    * 标签去重与优先级。
@@ -1290,7 +1318,7 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
          * 渲染层只按这个值去 numbers.luckTiers 里取 emoji/count/label，
          * 不在前端重算——阈值改了要跟着 config 走，两处各算一遍必然漂移。
          */
-        luck: luckOf({ isUp: x.upRounds > 0, upRounds: x.upRounds, pulls: x.pulls }, CFG.numbers),
+        luck: dataIntegrity.complete ? luckOf({ isUp: x.upRounds > 0, upRounds: x.upRounds, pulls: x.pulls }, CFG.numbers) : null,
       }))
       .sort((a, b) => Number(b.isUp) - Number(a.isUp)
         || b.lastTime - a.lastTime
@@ -1562,6 +1590,7 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
       versionTo: versions[versions.length - 1] ?? null,
     },
     metrics,
+    dataIntegrity,
     tags,
     title: metrics.title,
     /*
@@ -1573,7 +1602,7 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
      * 一个都没有时 charts 为空数组，前端会跳过整块图表而不是崩在 Math.max(...[])。
      */
     charts: channelReports
-      .filter((c) => c.has5050 && c.rounds.length > 0)
+      .filter((c) => dataIntegrity.complete && c.has5050 && c.rounds.length > 0)
       .map((c) => chartOf(c)),
     /*
      * 版本过滤器：按主版本分档（1.x / 2.x / 3.x）。
@@ -1589,6 +1618,7 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
       kind: c.kind,
       has5050: c.has5050,
       stats: c.stats,
+      integrity: c.integrity,
       perGold: c.perGold,
       goldCount: c.golds.length,
       rounds: c.rounds.length,

@@ -96,8 +96,10 @@
     eye.setAttribute('aria-label', EYE_LABEL[privacy.state]);
     eye.dataset.state = String(privacy.state);
 
-    $('#h1').textContent = R.title ? R.title.name : '';
+    $('#h1').textContent = R.dataIntegrity?.message ?? (R.title ? R.title.name : '—');
     $('#h1').dataset.tone = R.title ? R.title.tone : 'neutral';
+    $('#h1').title = R.dataIntegrity?.issues?.join('\n') ?? '';
+    delete $('#h1').dataset.tipHtml;
 
     // 悬浮看全部档位与区间；当前档加粗高亮（与图表 tip 同样的气泡样式）
     const tiers = CFG.titles?.tiers ?? [];
@@ -165,8 +167,8 @@
       return Number(c?.stats?.upCount ?? 0);
     };
     meta.appendChild(stat('总抽卡数', `${T.pulls} 抽`));
-    meta.appendChild(stat('S 级代理人', `${T.golds}`));
-    meta.appendChild(stat('UP 代理人', `${R.metrics.upCount}`));
+    meta.appendChild(stat(R.dataIntegrity?.complete === false ? '已采集 S 级代理人' : 'S 级代理人', `${T.golds}`));
+    meta.appendChild(stat(R.dataIntegrity?.complete === false ? '已采集 UP 代理人' : 'UP 代理人', `${R.metrics.upCount}`));
     const upWeapon = upOf('weapon_up');
     if (upWeapon) meta.appendChild(stat('UP 音擎', `${upWeapon}`));
 
@@ -1081,7 +1083,7 @@
      */
     if (!c) {
       const box = $('#chart-main');
-      if (box) box.innerHTML = `<div class="chart-empty">${CFG.copy.chartEmpty ?? '还没有可画的 UP 记录'}</div>`;
+      if (box) box.innerHTML = `<div class="chart-empty">${R.dataIntegrity?.message ?? CFG.copy.chartEmpty ?? '还没有可画的 UP 记录'}</div>`;
       return;
     }
     /*
@@ -2273,6 +2275,7 @@
     const box = $('#legend');
     box.innerHTML = '';
     const c = currentChart();
+    if (!c) return;
     const vars = {
       extremePulls: CFG.numbers.extremePulls,
       goldCount: R.metrics.goldCount,

@@ -23,6 +23,7 @@ const unit = [
   'skills/zzz-stats/test/test-image-server.mjs',
   'skills/zzz-stats/test/test-core-pure.mjs',
   'skills/zzz-stats/test/test-render-contract.mjs',
+  'skills/zzz-stats/test/test-data-completeness.mjs',
   'packages/server/test/test-sdk-integration.mjs',
   'scripts/test-preview-privacy.mjs',
 ];

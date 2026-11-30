@@ -375,6 +375,7 @@ ok('generatedAt 是个 ISO 时间戳', typeof generatedAt === 'string' && !Numbe
 console.log('');
 console.log('B. 渲染');
 const state = JSON.parse(await ev(COUNTS));
+if (nodeReport.dataIntegrity.complete && !nodeReport.dataIntegrity.message) {
 for (const [k, v] of Object.entries(state)) {
   if (k === 'docH' || k === 'chartBox' || k === 'chartSvgBox') continue;
   ok(`${k} 非空（${v}）`, v > 0);
@@ -393,6 +394,17 @@ ok('主图 svg 与容器尺寸一致',
  */
 ok('抽卡详情左栏有行', state.detailRows > 0);
 ok('代理人汇总右栏有行', state.charRows > 0);
+} else {
+  const h1 = await ev("document.querySelector('#h1').textContent");
+  ok('空数据/缺数据时标题明确告知无法判定', h1 === nodeReport.dataIntegrity.message, h1);
+  console.log(`h1=${h1}`);
+  ok('不判称号或欧非标签', browserReport.title === null && browserReport.tags.length === 0);
+  ok('残缺序列不画主图', state.chartSvg === 0);
+  ok('仍渲染五格 KPI', state.kpi === 5);
+  ok('每 UP 角色与不歪率显示破折号', await ev("Array.from(document.querySelectorAll('#kpi .v')).slice(0,2).every(x => x.textContent.startsWith('—'))"));
+  ok('右栏不判欧非标记', browserReport.charSummary.every(c => c.luck === null));
+  console.log(`缺数据渲染：${JSON.stringify(state)}`);
+}
 
 // ---------------------------------------------------------------- C. console
 

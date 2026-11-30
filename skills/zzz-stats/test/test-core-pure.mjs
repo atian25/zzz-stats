@@ -160,6 +160,11 @@ const tinyFiles = {
     },
   },
 };
+// 图标测试只关心一轮，但完整性门槛要求其余配置频道也有官方空统计。
+for (const ch of cfg.channels.filter(ch => ch.id !== 2)) {
+  tinyFiles['index.json'].data.type_stats.push({ gacha_type: ch.enum, total_count: 0,
+    s_count: 0, up_count: 0, next_s_cur_times: 0 });
+}
 const withNull = computeReport({ files: tinyFiles, cfg, generatedAt: 'FIXED' }).report;
 const withKeys = computeReport({
   files: tinyFiles,

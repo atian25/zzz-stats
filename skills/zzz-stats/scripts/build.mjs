@@ -309,7 +309,8 @@ export function buildReport({ files, cfg, logWarn = (m) => console.warn(m) } = {
    * 目前只有坐标轴退化算 fatal：那条断言的整个存在意义是「不靠人记得」，
    * 只打一行 ⚠️ 而照样退出 0，下次改代码时仍然会静默退回去。
    */
-  const warnings = [];
+  const warnings = report.dataIntegrity.complete ? []
+    : [report.dataIntegrity.message, ...report.dataIntegrity.issues];
   /* 装配期的问题（占位符闭环、内嵌脚本形状）并入 fatal：坏产物不该落盘。 */
   fatal.push(...assemblyProblems);
   for (const c of channelReports) {
@@ -470,14 +471,24 @@ export function buildReport({ files, cfg, logWarn = (m) => console.warn(m) } = {
    * 垫抽是「还没换来金」的部分，不属于任何一轮。实测独家重映 90 − 14 = 76 = 琉音那轮 total。
    */
   {
-    const upChannels = channelReports.filter((c) => c.has5050 && c.kind === 'avatar');
+    const allUpChannels = channelReports.filter((c) => c.has5050 && c.kind === 'avatar');
+    // 只有原始金数/UP数确实缺少才降级；完整频道继续关闸，不能把模型算错伪装成缺数据。
+    const upChannels = allUpChannels.filter(c => !c.integrity.missingDetails && !c.integrity.missingStats);
+    for (const c of upChannels) {
+      if (!c.integrity.complete) fatal.push(`${c.label}：原始金记录与官方抽数不一致，不能确认只是明细缺失，请检查数据与抽数口径`);
+      const sum = c.rounds.reduce((s, r) => s + r.total, 0);
+      if (c.integrity.complete && sum !== c.effectivePulls) {
+        fatal.push(`${c.label}：完整明细的 UP 轮抽数 ${sum} ≠ 官方已抽 ${c.effectivePulls}，轮次模型或抽数口径错误`);
+      }
+    }
     if (upChannels.length) {
+      const names = upChannels.map((c) => c.label).join(' + ');
       const official = upChannels.reduce((s, c) => s + c.effectivePulls, 0);
       const ours = (report.charSummary ?? [])
         .filter((c) => c.isUp)
         .reduce((s, c) => s + c.pulls, 0);
-      if (ours !== official) {
-        const names = upChannels.map((c) => c.label).join(' + ');
+      // 右栏是跨频道合计，缺频道时不能拿它与完整频道子集相比较。
+      if (upChannels.length === allUpChannels.length && ours !== official) {
         fatal.push(
           `右栏 UP 角色抽数合计 ${ours} ≠ ${names} 官方已抽 ${official}：` +
           `抽数口径错了（必须是「该角色各轮 total 累加」，含期间歪出的抽，不能只取 UP 那条的 count）`,
@@ -839,6 +850,10 @@ export function buildReport({ files, cfg, logWarn = (m) => console.warn(m) } = {
       for (const c of rows) {
         if (!c.isUp && c.luck) {
           fatal.push(`右栏 ${c.name} 不是 UP 角色却有欧非标记 ${c.luck}：非 UP 没有抽数，不该判`);
+        }
+        if (!report.dataIntegrity.complete) {
+          if (c.luck != null) fatal.push(`右栏 ${c.name}：数据不完整时不许判欧非档`);
+          continue;
         }
         if (!c.isUp) continue;
         const expect = c.upRounds * per;
