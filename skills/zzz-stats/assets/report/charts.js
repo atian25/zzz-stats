@@ -1894,6 +1894,85 @@
    * 数据在构建期已经算好（build-report.mjs 的 charSummary()），这里只画。
    * **不要在渲染层重新聚合**：那会让「左栏和右栏对不上」这类问题变成两处口径各写一遍。
    */
+  /*
+   * ------------------------------------------------------------ 右栏类型过滤
+   *
+   * 用户要求：「UP 池汇总旁边加 2 个过滤吧，代理人、专武」。
+   *
+   * ## 它与左栏版本筛选是两件事，别合并
+   *
+   *   - 左栏 `.detail-filters` → 筛**版本档位**，只管左栏逐金列表，不动右栏；
+   *   - 这里 → 筛**条目类型**（代理人 / 专武），只管右栏，不动左栏。
+   *
+   * 两者的状态各存一份、互不影响。合并成一个「筛一切」的控件会让读者
+   * 分不清自己刚勾掉的是版本还是类型。
+   *
+   * ## 全选 = 不过滤
+   *
+   * 与左栏版本筛选同一套语义：两个都选中等同于没筛。这样「取消勾选」与
+   * 「重新勾上」是可逆的，也不会出现「一个都没选却还有内容」的怪状态——
+   * 那种状态会让读者以为筛选坏了。
+   */
+  const charsFilterState = { avatar: true, weapon: true };
+
+  /** 某一类是否被显示。全选时一律 true（见上面「全选 = 不过滤」）。 */
+  function charsTypeVisible(itemType) {
+    const isWeapon = itemType === 'ItemType_Weapon';
+    const bothOn = charsFilterState.avatar && charsFilterState.weapon;
+    if (bothOn) return true;
+    return isWeapon ? charsFilterState.weapon : charsFilterState.avatar;
+  }
+
+  /**
+   * 画「UP 池汇总」标题右边那两个类型过滤 chip。
+   *
+   * 形态**照抄**左栏版本筛选那排（同一套 `chip` / `chip-box` / `chip-label`
+   * 与 `CHECK_ICON` / `DASH_ICON`）——两处看起来是同一个控件。
+   *
+   * 用「代理人 / 专武」这两个词而不是「角色 / 音擎」：用户原话就是
+   * 「代理人、专武」，而且这一栏的语境是 UP 池（专武＝UP 音擎）。
+   */
+  function renderCharsFilters() {
+    const box = $('#detail-chars-filters');
+    if (!box) return;
+    box.innerHTML = '';
+
+    const defs = [
+      { key: 'avatar', label: CFG.copy.charsFilterAvatar ?? '代理人' },
+      { key: 'weapon', label: CFG.copy.charsFilterWeapon ?? '专武' },
+    ];
+
+    for (const def of defs) {
+      const on = charsFilterState[def.key];
+      const b = el('button', 'chip');
+      b.type = 'button';
+      b.dataset.type = def.key;
+      b.setAttribute('aria-pressed', String(on));
+      const box2 = el('span', 'chip-box');
+      box2.innerHTML = on ? CHECK_ICON : DASH_ICON;
+      b.appendChild(box2);
+      b.appendChild(el('span', 'chip-label', def.label));
+      b.addEventListener('click', () => {
+        /*
+         * 两个都关掉时，**不要**让它筛出空列表：那看起来像「这一栏坏了」。
+         * 点最后一个打开的 chip 就回到「全选 = 不过滤」——与左栏版本筛选
+         * 「全不选 = 不过滤」是同一套兜底。
+         */
+        const next = !charsFilterState[def.key];
+        const other = def.key === 'avatar' ? 'weapon' : 'avatar';
+        if (!next && !charsFilterState[other]) {
+          charsFilterState.avatar = true;
+          charsFilterState.weapon = true;
+        } else {
+          charsFilterState[def.key] = next;
+        }
+        renderCharsFilters();
+        renderDetailChars();
+      });
+      box.appendChild(b);
+    }
+  }
+
   function renderDetailChars() {
     /*
      * 真正的容器是 `.detail-chars-fill`（正常流，`padding-left: 11px` 提供悬挂缩进）。
@@ -1908,9 +1987,18 @@
      * 标题不在这里画：它在 `.detail-head` 里和「抽卡详情」并排、由模板直接输出，
      * 这样两个标题天然同一行、各贴自己那一列。这里只负责列表。
      */
-    const chars = R.charSummary ?? [];
-    if (!chars.length) {
+    const allChars = R.charSummary ?? [];
+    if (!allChars.length) {
       box.appendChild(el('div', 'detail-chars-empty', CFG.copy.detailCharsEmpty ?? '这个账号还没有角色记录'));
+      return;
+    }
+    /*
+     * 过滤只影响**显示**，不改变顺序：先排序（构建期已按 UP→时间排好），
+     * 再按类型过滤。这样关掉再打开同一类，行位置不会跳。
+     */
+    const chars = allChars.filter((c) => charsTypeVisible(c.itemType));
+    if (!chars.length) {
+      box.appendChild(el('div', 'detail-chars-empty', '当前筛选下没有条目'));
       return;
     }
 
@@ -2349,6 +2437,7 @@
      * 放在 renderDetail() 里画也不是不行，但那样每次切 tab 都会重建一遍 DOM——
      * 白费工，还会把右栏的滚动位置重置掉（用户刚滚到某个角色，切一下 tab 就跳回顶部）。
      */
+    renderCharsFilters();
     renderDetailChars();
     renderDetailFilters();
     renderDetail();

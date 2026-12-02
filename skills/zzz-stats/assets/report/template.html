@@ -108,7 +108,21 @@
       -->
       <div class="detail-filter-group" id="detail-filters" role="group" aria-label="版本筛选"></div>
     </div>
-    <span class="detail-chars-title" id="detail-chars-title">/*__COPY_DETAIL_CHARS_TITLE__*/</span>
+    <!--
+      右栏标题 + 类型过滤（代理人 / 专武）。
+
+      **过滤控件必须和标题同一行、紧贴标题右侧**：它是「这一栏显示什么」的开关，
+      放到下面那一栏里会跟左栏的版本筛选混成一片，读者分不清哪个管哪栏。
+
+      与左栏版本筛选的区别（别混）：
+        - 左栏 `.detail-filters` 筛选的是**版本档位**，只管左栏，不动右栏；
+        - 这里筛选的是**条目类型**，只管右栏，不动左栏。
+      两者互不影响，各自独立。
+    -->
+    <div class="detail-chars-head">
+      <span class="detail-chars-title" id="detail-chars-title">/*__COPY_DETAIL_CHARS_TITLE__*/</span>
+      <div class="detail-chars-filters" id="detail-chars-filters" role="group" aria-label="条目类型筛选"></div>
+    </div>
   </div>
   <div class="detail-body">
     <div class="detail-main">

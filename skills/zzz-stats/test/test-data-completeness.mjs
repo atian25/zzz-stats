@@ -79,8 +79,13 @@ try {
       assert.doesNotMatch(cli.stderr, /数据不完整/);
     } else if (complete) {
       assert.equal(report.title.name, '欧气满满大欧皇');
-      assert.equal(report.metrics.upCount, name === 'complete' ? 27 : 71);
-      assert.equal(report.metrics.pullsPerUp, name === 'complete' ? 87.9 : 89);
+      /*
+       * 这两个数**绑定 fixtures 基线**，换数据就要跟着改。
+       * `complete` = fixtures/baseline（绳匠A），`multigold` = 绳匠B。
+       * 2026-12 换成 v3.4 的新采集数据后，baseline 从 27 UP / 87.9 变成 30 UP / 87。
+       */
+      assert.equal(report.metrics.upCount, name === 'complete' ? 30 : 71);
+      assert.equal(report.metrics.pullsPerUp, name === 'complete' ? 87 : 89);
     } else {
       assert.equal(report.title, null, name);
       assert.equal(report.metrics.pullsPerUp, null, name);
@@ -140,15 +145,21 @@ try {
     const crossPool = copy();
     const permPool = crossPool['hist_pool_stat_1.json'].data.list[0];
     /*
-     * 选「基线里只出现过 1 次的 UP 角色」（凯撒）当主体：注入后正好是
+     * 主体要选「基线里**只出现过 1 次**的 UP 角色」：注入常驻一只后正好是
      * 「UP 1 次 + 常驻 1 次 = 2 次获得」，与真实账号撞上这个问题时的形态一致。
-     * 不能随手拿列表里第一个 UP 金——那是蕾米埃尔，基线里本来就 3 次，
-     * 注入后是 4 次，断言「= 2」会先挂在自己的前提上。
+     *
+     * **不能硬编码角色名**（这里踩过）：早先写死「凯撒」，换了一份采集数据后
+     * 凯撒本来就出现了 2 次，注入后变成 3 次，断言「= 2」先挂在自己的前提上，
+     * 报出来的错看着像实现坏了，实际是测试数据换了。
+     * 也不能随手拿列表里第一个 UP 金——那个角色可能本来就重复过。
      */
-    const upAvatar = crossPool['hist_pool_stat_2.json'].data.list
+    const allAvatarGolds = crossPool['hist_pool_stat_2.json'].data.list
       .flatMap((p) => p.cur_records ?? [])
-      .find((r) => r.item_type === 'ItemType_Avatar' && r.is_up === true && r.name === '凯撒');
-    assert.ok(upAvatar, '基线里应当有凯撒的 UP 金记录');
+      .filter((r) => r.item_type === 'ItemType_Avatar' && r.is_up === true);
+    const appearCount = new Map();
+    for (const g of allAvatarGolds) appearCount.set(g.item_id, (appearCount.get(g.item_id) ?? 0) + 1);
+    const upAvatar = allAvatarGolds.find((r) => appearCount.get(r.item_id) === 1);
+    assert.ok(upAvatar, '基线里应当有至少一个只出现过 1 次的 UP 角色');
     permPool.cur_records = [...permPool.cur_records, {
       ...upAvatar,
       is_up: false,
@@ -202,6 +213,33 @@ try {
       summary.slice(firstNonUp).every((c) => !c.isUp),
       '非 UP 的必须全部排在后面（用户要求，不许把非 UP 混在 UP 中间）',
     );
+    /*
+     * **组内必须按最后获得时间倒序，且角色与音擎混排。**
+     *
+     * 用户原话：「总体上应该按 UP 与否，再就是时间来」，并指出
+     * 「现在看到专武都排在最后面了」是错的——那版多了一条「同组内角色在音擎前」，
+     * 把 UP 音擎整体推到所有 UP 角色下面，时间维度的信息全丢了。
+     *
+     * 所以这里断言两件事：
+     *   ① 每个组内 `lastTime` 单调不增（纯时间序）；
+     *   ② UP 组里**音擎不集中在末尾**——否则说明那条「角色优先」又被加回来了。
+     *      判据用「最后一个音擎的下标 < 组长度 − 1」，即音擎后面还有角色。
+     */
+    for (const up of [true, false]) {
+      const group = summary.filter((c) => c.isUp === up);
+      if (group.length < 3) continue;
+      const times = group.map((c) => c.lastTime);
+      const sorted = times.every((t, i) => i === 0 || times[i - 1] >= t);
+      assert.ok(sorted, `${up ? 'UP' : '非 UP'} 组必须按最后获得时间倒序，实际 ${times.join(',')}`);
+      const lastWeapon = group.map((c) => c.itemType === 'ItemType_Weapon').lastIndexOf(true);
+      const lastAvatar = group.map((c) => c.itemType === 'ItemType_Weapon').lastIndexOf(false);
+      if (lastWeapon >= 0 && lastAvatar >= 0) {
+        assert.ok(
+          lastWeapon > lastAvatar || lastWeapon < group.length - 1,
+          `${up ? 'UP' : '非 UP'} 组里音擎不许整体堆在末尾（那是「角色优先」被加回来的症状）`,
+        );
+      }
+    }
     // 音擎的重复次数在游戏里叫「精炼」，数据层仍复用 portraits 字段，渲染层换词
     assert.ok(
       weapons.every((c) => Number.isInteger(c.portraits) && c.portraits === Math.max(0, c.appearances - 1)),

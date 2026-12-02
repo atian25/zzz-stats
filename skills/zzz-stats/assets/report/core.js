@@ -1384,14 +1384,20 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
         luck: dataIntegrity.complete ? luckOf({ isUp: x.upRounds > 0, upRounds: x.upRounds, pulls: x.pulls }, CFG.numbers) : null,
       }))
       /*
-       * 排序：**UP 在前，非 UP 在后**（用户明确要求「非 UP 的放在后面」）。
+       * 排序：**先按 UP 与否，再按最后获得时间从新到旧**。
        *
-       * 同组内再按「角色在音擎前」：音擎只有一种语义（精炼），
-       * 混排会让读者以为某个音擎是某个角色的专武，那是数据里没有的信息。
-       * 最后按获得时间从新到旧，并列再按 itemId 稳定排序。
+       * 用户明确要求「总体上应该按 UP 与否，再就是时间来」，并指出早先
+       * 「专武都排在最后面了」是错的。
+       *
+       * 那版多了一条「同组内角色在音擎前」，本意是避免读者以为某个音擎是某角色的专武——
+       * 但代价是 UP 音擎被整体推到所有 UP 角色下面，**时间维度的信息全没了**
+       * （v3.4 刚出的专武排在 v1.x 的老角色后面）。用户要的是按时间混排，
+       * 所以那条删掉：**角色和音擎在同一组里按时间竞争**。
+       *
+       * 类型差异靠渲染层的术语体现（角色「N 影」/ 音擎「N 精炼」），不靠排序位置。
+       * 并列（同一时间）时按 itemId 稳定排序，保证产物可复现。
        */
       .sort((a, b) => Number(b.isUp) - Number(a.isUp)
-        || Number(isWeaponType(a.itemType)) - Number(isWeaponType(b.itemType))
         || b.lastTime - a.lastTime
         || String(a.itemId).localeCompare(String(b.itemId)));
   }

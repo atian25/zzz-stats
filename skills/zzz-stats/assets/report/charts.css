@@ -671,6 +671,30 @@ html, body {
   font-weight: 700;
 }
 /*
+ * 右栏标题这一行：标题 + 类型过滤（代理人 / 专武）。
+ *
+ * **标题必须仍然是这一行的第一个元素**，过滤控件跟在它后面 ——
+ * 标题的左内边距 16 是它与右栏内容对齐的那条基准（见上一条注释），
+ * 把过滤控件排到标题前面会让标题整体右移、和「抽卡详情」错开。
+ *
+ * 高度不写死：标题靠 `align-items: baseline` 与过滤 chip 的文字基线对齐，
+ * 这样标题行的高度由内容决定，不额外增加右栏的高度预算。
+ */
+.detail-chars-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.detail-chars-filters {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+/*
  * 频段 tab 在头部右侧（跟着标题同行）。
  *
  * 早先它独占一行（`.detail-toolbar`），用户看过之后要求挪回标题这一行，

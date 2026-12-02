@@ -347,6 +347,8 @@
     "detailFilterEmpty": "当前版本筛选下没有记录",
     "detailCharsTitle": "UP 池汇总",
     "detailCharsEmpty": "这个账号还没有 UP 池记录",
+    "charsFilterAvatar": "代理人",
+    "charsFilterWeapon": "专武",
     "detailCharPulls": "{n} 抽",
     "detailCharLost": "歪 {n} 次",
     "mergeToggle": "真实抽数",
