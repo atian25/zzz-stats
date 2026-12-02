@@ -12,8 +12,8 @@ node packages/server/serve.mjs --host 127.0.0.1
 
 ## 报表是每次请求现渲染的
 
-run 上存的是**原始采集数据**，`/report` 每次请求都拿它现调 `buildReport()`（约 22ms），
-**不缓存 HTML**。所以改了 `template.html` / `charts.js` / `config/report.json` 之后，
+run 上存的是**原始采集数据**，`/report` 每次请求都拿它现调独立报表 SDK 的 `buildReport()`，
+**不缓存 HTML**。新页面使用原生 React 组件 + echarts-for-react（不是旧模板脚本包装）。默认每次读取报表包配置并构建组件 bundle，约数百毫秒至一秒，取决于机器与缓存。所以改了报表包的 JSX / CSS / 配置之后，
 刷新同一个 `runId` 就能看到新效果，**不需要重新扫码**。
 
 > 早先这里是把构建好的 HTML 存在 run 上直接返回的。那份 HTML 一旦生成就冻结，
@@ -26,7 +26,7 @@ run 上存的是**原始采集数据**，`/report` 每次请求都拿它现调 `
 
 ## 流程与边界
 
-首页展示示例与「开始扫码」，不读取其他用户的运行。点按钮后创建独立 run，显示 QR、SDK 给出的有效期与进度。扫码后的 QR 失效展示，完成后跳到该 run 的 HTML。
+首页由报表 SDK 的 `ZzzStatsApp` React 组件生成，不读取其他用户的运行。点按钮后通过 HTTP adapter 创建独立 run，SSE 显示 QR、SDK 有效期与进度；扫码后遮住旧码。完成后通过 `/api/report?runId=` 获取校验后的数据并在当前页面内联 `ZzzReport`，不再强制跳转。独立 `/report?runId=` 页面仍可使用。旧 index.html/app.js/style.css 保留迁移记录，不再由首页执行。
 
 每个 run 的状态、事件流和报表通过 runId 定位；缺少 runId 不猜「最新一个」。满并发返回 503，不取消别人。runId 不是访问鉴权，不要公开他人的报表地址。
 

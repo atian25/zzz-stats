@@ -155,7 +155,7 @@ function deriveOutFile() {
 }
 const OUT_FILE = deriveOutFile();
 
-const CFG = JSON.parse(readFileSync(join(SKILL_DIR, 'config/report.json'), 'utf8'));
+const CFG = JSON.parse(readFileSync(fileURLToPath(import.meta.resolve('@atian25/zzz-stats-report/config')), 'utf8'));
 
 
 

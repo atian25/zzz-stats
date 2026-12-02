@@ -4,6 +4,8 @@
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {
+    "build:report": "node packages/report-ui/node/build-package.mjs",
+    "test:react": "node packages/report-ui/test/core.mjs && node packages/report-ui/test/browser.mjs",
     "test": "node scripts/test.mjs",
     "test:browser": "node scripts/test.mjs --browser",
     "test:all": "node scripts/test.mjs --all"

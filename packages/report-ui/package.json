@@ -1,0 +1,22 @@
+{
+  "name": "@atian25/zzz-stats-report",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ZZZ report computation, validation and reusable React UI",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/atian25/zzz-stats.git", "directory": "packages/report-ui" },
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "exports": {
+    ".": { "types": "./types/index.d.ts", "import": "./dist/index.js" },
+    "./core": "./core/index.mjs",
+    "./node": { "types": "./types/node.d.ts", "import": "./node/index.mjs", "default": "./node/index.mjs" },
+    "./config": "./assets/config/report.json",
+    "./styles.css": "./dist/index.css"
+  },
+  "files": ["dist", "src", "core", "node", "assets", "types", "examples", "README.md"],
+  "scripts": { "build": "node node/build-package.mjs", "prepack": "node node/build-package.mjs", "test": "node test/core.mjs && node test/http-adapter.mjs && node test/browser.mjs && node test/login-browser.mjs" },
+  "peerDependencies": { "react": "^18.3.0 || ^19.0.0", "react-dom": "^18.3.0 || ^19.0.0" },
+  "dependencies": { "echarts": "^5.6.0", "echarts-for-react": "^3.0.6", "esbuild": "^0.25.0" },
+  "devDependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" }
+}

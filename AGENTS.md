@@ -126,6 +126,23 @@
 
 `--cwd` 必须同时支持 `--cwd value` 与 `--cwd=value` 两种写法，跟其他参数一样。
 
+## React 报表 SDK（当前迁移）
+
+用户明确要求使用原生 React 组件，不保留旧 DOM 脚本包装层。
+
+- `packages/report-ui/core/` 是 ZZZ 专属数据口径与完整性校验；纯入口无 Node/React 依赖。
+- `packages/report-ui/src/` 是原生 React 组件和 ECharts option；组件实例状态独立，禁止修改宿主 DOM/title。
+- `packages/report-ui/node/` 负责包内资源读取、prepareReport 和自包含 React HTML 页面生成。
+- DSH 与其他 React 宿主消费 `ZzzReport` 或完整流程 `ZzzStatsApp`；Express 与 CLI 消费 `buildReport`，扫码首页用 `buildLoginPage`。两种宿主使用同一套 UI。
+- 登录 UI 是 `LoginPanel` + `CollectionStatus`，通过可注入 adapter 接收事件；HTTP/SSE 是默认适配器，DSH可替换通信。Cookie永不进入React状态。组件卸载退订/abort，不自行修改宿主路由。
+- 服务首页现在使用React完整流程，完成后内联报表；旧server/app.js等仅留作迁移记录。
+- 采集 SDK 仍独立，不依赖 React/报表包。报表包不依赖 Cookie/登录/HTTP 服务。
+- 默认配置与图标现在由报表包持有；旧 skill assets/scripts 暂留迁移回归基线，不是新功能修改入口。
+- 下方旧经典脚本顺序/占位符规则仅用于旧产物回归；React 页面不再通过 core-inline + charts.js 装配。
+- 当前 React baseline 预览实测 2880×2518（逻辑安全切口1259），不是下方历史2382。本轮图与实现同步更新。
+- 新报表包尚未发布且 private:true，仅Git/workspace可用；外部skill安装待正式发布，禁止把本轮Git提交当作npm发布。
+- 新数据接口异常不得回显上游凭据或本地路径；图标ID必须数值白名单且在读盘前校验目录范围。安全回归见 packages/server/test/test-privacy.mjs。
+
 ## 改动的分工
 
 - 改口径 / 阈值 / 称号 / 文案 / 配色 → 只改 `skills/zzz-stats/config/report.json`。

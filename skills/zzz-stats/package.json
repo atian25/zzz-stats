@@ -7,7 +7,8 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@atian25/zzz-stats-sdk": "^0.1.2"
+    "@atian25/zzz-stats-sdk": "^0.1.2",
+    "@atian25/zzz-stats-report": "^0.1.0"
   },
   "exports": {
     "./report": "./scripts/index.mjs",

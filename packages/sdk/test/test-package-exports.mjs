@@ -10,12 +10,12 @@ for (const [name, symbol] of [
   ['@atian25/zzz-stats-sdk', 'collectData'],
   ['@atian25/zzz-stats-sdk', 'encodeQrDataUrl'],
   ['@atian25/zzz-stats-sdk', 'login'],
-  ['@atian25/zzz-stats-skill/report', 'buildReport'],
+  ['@atian25/zzz-stats-report/node', 'buildReport'],
 ]) {
   const module = await import(requireFromServer.resolve(name));
   check(`${name} 出口可调用`, typeof module[symbol] === 'function');
 }
-const config = JSON.parse(readFileSync(requireFromServer.resolve('@atian25/zzz-stats-skill/config'), 'utf8'));
+const config = JSON.parse(readFileSync(requireFromServer.resolve('@atian25/zzz-stats-report/config'), 'utf8'));
 check('skill 配置出口包含频道表', Array.isArray(config.channels));
 assert.throws(() => requireFromServer.resolve('@atian25/zzz-stats-sdk/login-node.mjs'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
 check('未公开 SDK 内部子路径不可通过包名读取', true);

@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { computeReport } from '../assets/report/core.js';
-import { buildReport } from '../scripts/build.mjs';
+import { computeReport } from '@atian25/zzz-stats-report/core';
+import { prepareReport as buildReport } from '@atian25/zzz-stats-report/node';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const cfg = JSON.parse(readFileSync(join(root, 'skills/zzz-stats/config/report.json')));

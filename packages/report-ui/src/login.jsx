@@ -1,0 +1,235 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ZzzReport } from './index.jsx';
+import './login.css';
+
+const PRESCAN_STAGES = new Set(['申请二维码', '二维码已生成，等待扫码']);
+const EVENT_TYPES = new Set(['stage', 'log', 'qr', 'account', 'done', 'error', 'cancelled']);
+const MASK_TEXT = {
+  '复用本次会话的登录态': '正在用本次会话的登录态取数…',
+  '已登录并查到角色': '已扫码，正在取数…',
+  '开始取数': '已扫码，正在取数…',
+  '采集完成': '采集完成，正在生成报表…',
+};
+
+// Adapters must not expose credentials. Fail closed if an error/log nevertheless
+// contains one; never stringify arbitrary Error objects or event payloads.
+function safeText(value, fallback = '') {
+  if (typeof value !== 'string' && typeof value !== 'number') return fallback;
+  const text = String(value);
+  if (/cookie|token|ticket|authorization|bearer|验证码|密码/i.test(text)) return fallback || '敏感信息已隐藏';
+  return text.slice(0, 800);
+}
+function projectEvent(event) {
+  const d = event?.data;
+  if (!EVENT_TYPES.has(event?.type) || !d || typeof d !== 'object') return null;
+  const data = { seq: Number.isSafeInteger(d.seq) && d.seq > 0 ? d.seq : undefined };
+  if (event.type === 'stage') {
+    data.label = safeText(d.label, '正在处理…');
+    data.tone = ['ok', 'muted', 'warn', 'error'].includes(d.tone) ? d.tone : undefined;
+    data.elapsed = Number.isFinite(d.elapsed) && d.elapsed >= 0 ? d.elapsed : undefined;
+  } else if (event.type === 'qr') {
+    // SDK encodes PNG locally. Never load a remote tracking URL or SVG payload.
+    if (typeof d.dataUrl !== 'string' || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(d.dataUrl)) return null;
+    data.dataUrl = d.dataUrl;
+    data.ttlMs = Number.isFinite(d.ttlMs) && d.ttlMs > 0 ? d.ttlMs : undefined;
+  } else if (event.type === 'account') {
+    data.nickname = safeText(d.nickname);
+    data.uid = safeText(d.uid);
+  } else if (event.type === 'log') data.text = safeText(d.text);
+  else if (event.type === 'error') data.message = safeText(d.message, '采集失败，请重新开始');
+  else if (event.type === 'cancelled') data.reason = safeText(d.reason, '已取消');
+  // done deliberately ignores URL and all unknown fields: the host owns routing.
+  return { type: event.type, data };
+}
+
+/** Presentational only: callbacks, QR and countdown are supplied by the host. */
+export function LoginPanel({ qr = null, countdown = null, masked = false, status = '等待扫码', busy = false, error = '', started = false, onStart, onReissue, onRestart }) {
+  const label = safeText(status, '正在处理…');
+  const message = safeText(error, error ? '操作失败，请重新开始' : '');
+  const source = typeof qr?.dataUrl === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(qr.dataUrl) ? qr.dataUrl : null;
+  return <section className="zzz-login zzz-login-panel" data-testid="login-panel">
+    {!started ? <div className="zzz-login-intro">
+      <p className="zzz-login-eyebrow">绝区零 · 调频统计</p>
+      <h1>扫码，生成你的调频报表</h1>
+      <p>用米游社 App 扫码，取回六个频道的调频记录，直接在这里查看统计报表。</p>
+      <div className="zzz-login-preview" aria-label="报表内容预览说明">
+        <strong>一眼看清你的调频记录</strong>
+        <span>总抽数与 UP 统计 · 版本趋势 · 抽卡详情 · 代理人与专武汇总</span>
+      </div>
+      <button className="zzz-login-button zzz-login-primary" type="button" onClick={onStart} disabled={busy || !onStart}>开始扫码</button>
+      <p className="zzz-login-fineprint">二维码仅在点击后申请。登录凭据由采集端管理，不交给报表组件；数据保留方式由宿主决定。</p>
+    </div> : <>
+      <header className="zzz-login-heading"><h2 role="status" aria-live="polite">{label}</h2>
+        <button className="zzz-login-button" type="button" onClick={onRestart} disabled={!onRestart}>重新开始</button>
+      </header>
+      {source && <div className="zzz-login-qrbox" data-testid="qr-box">
+        <div className={`zzz-login-qrwrap${masked ? ' zzz-login-masked' : ''}`} data-testid="qr-wrap">
+          <img className="zzz-login-qr" src={source} alt={masked ? '已停止使用的登录二维码' : '米游社登录二维码'} width="320" height="320"/>
+          {masked && <div className="zzz-login-mask" role="status" aria-live="polite">
+            {busy && <span className="zzz-login-spinner" aria-hidden="true"/>}
+            <p>{MASK_TEXT[label] || label}</p>
+          </div>}
+        </div>
+        {!masked && <>
+          {Number.isFinite(countdown) && <p className={`zzz-login-countdown${countdown <= 0 ? ' zzz-login-expired' : ''}`} data-testid="qr-countdown">
+            {countdown > 0 ? `二维码有效期剩余 ${Math.ceil(countdown)} 秒` : '二维码可能已失效，请换一张'}
+          </p>}
+          <button className="zzz-login-button" type="button" onClick={onReissue} disabled={!onReissue}>换一张二维码</button>
+        </>}
+      </div>}
+    </>}
+    {message && <p className="zzz-login-error" role="alert">失败：{message}</p>}
+  </section>;
+}
+
+/** Render only public, textual progress; no event object is spread onto DOM. */
+export function CollectionStatus({ events = [], connection = '' }) {
+  const rows = events.flatMap((event, index) => {
+    const d = event?.data || {};
+    let text = '';
+    if (event.type === 'stage') text = safeText(d.label);
+    else if (event.type === 'log') text = safeText(d.text);
+    else if (event.type === 'account') {
+      const nickname = safeText(d.nickname), uid = safeText(d.uid);
+      text = `账号：${nickname || '已登录'}${uid ? `（UID ${uid}）` : ''}`;
+    } else if (event.type === 'cancelled') text = `这次运行已结束：${safeText(d.reason, '已取消')}`;
+    if (!text) return [];
+    return [<li key={`${d.seq ?? index}-${event.type}`} data-tone={['ok', 'muted', 'warn', 'error'].includes(d.tone) ? d.tone : undefined}>
+      <span>{text}</span>{Number.isFinite(d.elapsed) && d.elapsed >= 0 && <span className="zzz-login-elapsed">{(d.elapsed / 1000).toFixed(1)}s</span>}
+    </li>];
+  });
+  return <section className="zzz-login zzz-login-progress" aria-label="采集进度" data-testid="collection-status">
+    {rows.length > 0 && <ol className="zzz-login-events">{rows}</ol>}
+    {connection === 'reconnecting' && <p className="zzz-login-connection" role="status">连接中断，正在重连…</p>}
+    {connection === 'invalid-event' && <p className="zzz-login-connection" role="status">收到无效进度消息，等待后续更新…</p>}
+  </section>;
+}
+
+const initialState = () => ({ started: false, status: '等待扫码', busy: false, error: '', qr: null, masked: false, events: [], connection: '', report: null, runId: null });
+function closeSubscription(run) {
+  run.stopRequested = true;
+  const unsubscribe = run.unsubscribe;
+  run.unsubscribe = null;
+  if (unsubscribe) { try { unsubscribe(); } catch { /* cleanup must still abort */ } }
+}
+
+/**
+ * adapter: start({signal}) -> {runId}; subscribe(runId,onEvent,onConnection)
+ * -> unsubscribe; getReport(runId,{signal}) -> report.
+ * onComplete(report,{runId}) runs once after retrieval. renderReport(report,
+ * {runId}) may replace ZzzReport. No login or transport credentials are props.
+ */
+export function ZzzStatsApp({ adapter, onComplete, renderReport }) {
+  const [state, setState] = useState(initialState);
+  const [previousAdapter, setPreviousAdapter] = useState(() => adapter);
+  if (previousAdapter !== adapter) {
+    setPreviousAdapter(() => adapter);
+    setState(initialState());
+  }
+  const [, tick] = useState(0);
+  const active = useRef(null);
+  const mounted = useRef(true);
+  const complete = useRef(onComplete);
+  complete.current = onComplete;
+
+  function dispose() {
+    const old = active.current;
+    active.current = null; // invalidate before abort/unsubscribe can call back
+    if (old) { old.finished = true; closeSubscription(old); old.controller.abort(); }
+  }
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; dispose(); };
+  }, [adapter]);
+
+  // This effect never starts I/O. StrictMode's effect replay cannot create runs.
+  useEffect(() => {
+    if (!state.qr?.expiresAt || state.masked || !state.busy) return undefined;
+    const timer = setInterval(() => {
+      tick(value => value + 1);
+      if (Date.now() >= state.qr.expiresAt) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [state.qr, state.masked, state.busy]);
+
+  const current = run => mounted.current && active.current === run && !run.controller.signal.aborted;
+  const update = (run, fn) => { if (current(run)) setState(previous => current(run) ? fn(previous) : previous); };
+
+  async function begin() {
+    // A pending start has no QR to reissue. Guard rapid double-clicks without
+    // relying on React's next render to disable buttons.
+    if (!mounted.current || active.current?.starting) return;
+    dispose();
+    const run = { controller: new AbortController(), starting: true, finished: false, lastSeq: 0, unsubscribe: null, stopRequested: false, runId: null };
+    active.current = run;
+    setState({ ...initialState(), started: true, busy: true, status: '正在申请二维码…' });
+    const fail = message => {
+      if (!current(run)) return;
+      run.finished = true;
+      closeSubscription(run);
+      update(run, s => ({ ...s, busy: false, status: '处理失败', masked: Boolean(s.qr), connection: '', error: safeText(message, '操作失败，请重新开始') }));
+    };
+    const receive = event => {
+      if (!current(run) || run.finished) return;
+      const projected = projectEvent(event);
+      if (!projected) return;
+      const { type, data } = projected;
+      if (data.seq && data.seq <= run.lastSeq) return;
+      if (data.seq) run.lastSeq = data.seq;
+      update(run, s => ({ ...s, events: [...s.events, projected] }));
+      if (type === 'stage') update(run, s => ({ ...s, status: data.label, masked: s.masked || !PRESCAN_STAGES.has(data.label) }));
+      else if (type === 'qr') update(run, s => ({ ...s, qr: { dataUrl: data.dataUrl, expiresAt: data.ttlMs ? Date.now() + data.ttlMs : null }, masked: false, status: '等待扫码' }));
+      else if (type === 'account') update(run, s => ({ ...s, masked: true, status: '已登录并查到角色' }));
+      else if (type === 'error') fail(data.message);
+      else if (type === 'cancelled') {
+        run.finished = true;
+        closeSubscription(run);
+        update(run, s => ({ ...s, busy: false, masked: Boolean(s.qr), status: '这次运行已取消', connection: '' }));
+      } else if (type === 'done') {
+        run.finished = true; // duplicate/replayed done cannot fetch twice
+        closeSubscription(run);
+        update(run, s => ({ ...s, masked: true, status: '正在生成报表…', connection: '' }));
+        Promise.resolve().then(() => {
+          if (!current(run)) return undefined;
+          return adapter.getReport(run.runId, { signal: run.controller.signal });
+        }).then(report => {
+          if (!current(run)) return;
+          if (!report || typeof report !== 'object') { fail('没有收到有效报表，请重新开始'); return; }
+          update(run, s => ({ ...s, busy: false, status: '已完成', report }));
+          // Host callback errors are not transport failures and must not trigger
+          // another fetch, clear the report, or leak an arbitrary error message.
+          try { complete.current?.(report, { runId: run.runId }); } catch { /* host owns callback errors */ }
+        }).catch(error => { if (current(run)) fail(error?.message); });
+      }
+    };
+    try {
+      const result = await adapter.start({ signal: run.controller.signal });
+      if (!current(run)) return;
+      if (typeof result?.runId !== 'string' || !result.runId) throw new Error('服务没有返回有效 runId');
+      run.runId = result.runId;
+      run.starting = false;
+      update(run, s => ({ ...s, runId: run.runId, status: '等待扫码' }));
+      // subscribe is allowed to replay events synchronously, including done.
+      const stop = adapter.subscribe(run.runId, receive, connection => {
+        if (!current(run) || run.finished) return;
+        update(run, s => ({ ...s, connection: ['connected', 'reconnecting', 'invalid-event'].includes(connection) ? connection : '' }));
+      });
+      if (typeof stop !== 'function') throw new Error('采集适配器没有提供取消订阅方法');
+      run.unsubscribe = stop;
+      if (run.stopRequested || !current(run)) closeSubscription(run);
+    } catch (error) {
+      run.starting = false;
+      if (current(run)) fail(error?.message);
+    }
+  }
+
+  const countdown = state.qr?.expiresAt ? Math.max(0, Math.ceil((state.qr.expiresAt - Date.now()) / 1000)) : null;
+  if (state.report) return <div className="zzz-login zzz-login-app" data-testid="zzz-stats-app">
+    <div className="zzz-login-report-actions"><button className="zzz-login-button" type="button" onClick={begin}>重新采集</button></div>
+    {renderReport ? renderReport(state.report, { runId: state.runId }) : <ZzzReport key={state.runId} report={state.report}/>}
+  </div>;
+  return <div className="zzz-login zzz-login-app" data-testid="zzz-stats-app">
+    <LoginPanel {...{ qr: state.qr, countdown, masked: state.masked, status: state.status, busy: state.busy, error: state.error, started: state.started }} onStart={begin} onReissue={active.current?.starting ? undefined : begin} onRestart={active.current?.starting ? undefined : begin}/>
+    {state.started && <CollectionStatus events={state.events} connection={state.connection}/>}
+  </div>;
+}

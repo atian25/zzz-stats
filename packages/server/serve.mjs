@@ -62,7 +62,7 @@ import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
 /* 采集层在 packages/sdk；报表渲染器留在 skill 的 scripts —— 两个出口，别混 */
 import { login, collect } from '@atian25/zzz-stats-sdk';
-import { buildReport } from '@atian25/zzz-stats-skill/report';
+import { buildReport, buildLoginPage, prepareReport } from '@atian25/zzz-stats-report/node';
 
 // ---------------------------------------------------------------- 参数
 
@@ -83,7 +83,7 @@ const ASSET_DIR = HERE;
  *                       只有渲染器要。它**就在 skill 里**，照旧按自己的
  *                       `SKILL_DIR = resolve(HERE, '..')` 定位，服务不需要灌路径。
  */
-const CFG_PATH = fileURLToPath(import.meta.resolve('@atian25/zzz-stats-skill/config'));
+const CFG_PATH = fileURLToPath(import.meta.resolve('@atian25/zzz-stats-report/config'));
 
 /*
  * 报表配置：**每次渲染现读，不缓存**。
@@ -265,7 +265,11 @@ function reapRuns() {
  * @returns {string}
  */
 function redact(raw) {
-  return String(raw ?? '')
+  const value = String(raw ?? '');
+  // Fail closed for credential-shaped messages, including JSON, headers and short tokens.
+  if (/cookie|authorization|bearer|(?:token|ticket|stoken|ltoken|password|验证码|密码)\s*["']?\s*[:=]/i.test(value)) return '敏感诊断信息已隐藏';
+  return value
+    .replace(/(?:\/Users\/|\/home\/|\/private\/tmp\/|\/tmp\/)[^\s"'<>]+/g, '<本地路径>')
     .replace(/\b(cookie_token_v2|ltoken_v2|account_id_v2|account_mid_v2|ltuid_v2|ltmid_v2|account_id|ltuid|uni_web_token)=[^;\s"']+/gi, '$1=<已隐藏>')
     .replace(/\b(ticket|stoken|token)=[A-Za-z0-9._~+/=-]{12,}/g, '$1=<已隐藏>')
     .replace(/data:image\/(?:png|svg\+xml);base64,[A-Za-z0-9+/=]+/g, '<二维码图片>')
@@ -788,8 +792,8 @@ a{color:#3d5ad4}
 // ---------------------------------------------------------------- 路由
 
 function readHomeHtml() {
-  // 每次读盘：改了同目录下的 index.html / app.js / style.css，刷新就能看到，不用重启
-  return readFileSync(join(ASSET_DIR, 'index.html'), 'utf8');
+  // 每次构建同一套React登录组件；不缓存冻结首页或引入另一套UI。
+  return buildLoginPage();
 }
 
 const server = createServer((req, res) => {
@@ -882,6 +886,18 @@ const server = createServer((req, res) => {
       });
     }
 
+    if (method === 'GET' && path === '/api/report') {
+      const id = String(url.searchParams.get('runId') || '');
+      if (!id) return sendJson(res, 400, { message: '缺少 runId' });
+      const run = RUNS.get(id);
+      if (!run) return sendJson(res, 404, { message: '没有这次运行' });
+      if (!run.finished) return sendJson(res, 409, { message: '采集尚未完成' });
+      if (!run.files) return sendJson(res, 422, { message: run.error || '没有采集数据' });
+      const result = prepareReport({ files: run.files, cfg: readCfg(), logWarn: m => console.log(`[zzz ${run.id}]`, redact(m)) });
+      if (result.fatal.length) return sendJson(res, 422, { message: redact(result.fatal.join('；')) });
+      return sendJson(res, 200, { report: result.report });
+    }
+
     if (method === 'GET' && (path === '/report' || path === '/report.html')) {
       const id = String(url.searchParams.get('runId') || '');
       // 没有 runId 时不猜「最近一个」—— 那会让 A 看到 B 的报表
@@ -897,8 +913,9 @@ const server = createServer((req, res) => {
 
     return sendText(res, 404, '404 没有这个页面\n');
   } catch (e) {
-    console.error('[zzz] 请求处理失败：', e?.message ?? e);
-    if (!res.headersSent) sendText(res, 500, `500 服务内部错误：${e?.message ?? e}\n`);
+    // Upstream errors can include credentials or local build paths: never echo them.
+    console.error('[zzz] 请求处理失败');
+    if (!res.headersSent) sendJson(res, 500, { message: '服务内部错误，请重试或联系维护者' });
     else res.end();
   }
 });

@@ -21,7 +21,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { login as sdkLogin, collect as sdkCollect } from '@atian25/zzz-stats-sdk';
-import { buildReport } from '@atian25/zzz-stats-skill/report';
+import { buildReport } from '@atian25/zzz-stats-report/node';
 
 const source = readFileSync(new URL('../serve.mjs', import.meta.url), 'utf8');
 const CFG = JSON.parse(readFileSync(new URL('../../../skills/zzz-stats/config/report.json', import.meta.url), 'utf8'));
@@ -253,8 +253,8 @@ await test('复用失败会自动回退扫码一次，而不是把错误抛给�
      * 拿全文 `includes` 断言会把「配置里的字面量」误当成「页面上显示的标题」。
      */
     const titleOf = (html) => {
-      const m = html.match(/<span class="detail-chars-title"[^>]*>([^<]*)<\/span>/);
-      return m ? m[1] : null;
+      const m = html.match(/<script type="application\/json" id="zzz-report-data">([\s\S]*?)<\/script>/);
+      return m ? JSON.parse(m[1]).report.config.copy.detailCharsTitle : null;
     };
     assert.equal(titleOf(after), '改过的标题', '标题元素必须换成新文案');
     assert.equal(titleOf(before), 'UP 池汇总', '改之前那个还是旧文案');

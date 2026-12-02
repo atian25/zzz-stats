@@ -305,9 +305,18 @@ function withState(srcHtml, { privacy, chartLabel, filters, detailLabel, collaps
 
   const inject = `<script>
 (function () {
-  function act() {
-    ${n ? `var eye = document.getElementById('eye');
-    for (var i = 0; i < ${n}; i += 1) if (eye) eye.click();` : ''}
+  async function act() {
+    // React mount is asynchronous; wait for the root's controls before applying state.
+    for (var attempt = 0; attempt < 100 && !document.querySelector('[data-testid="eye"]'); attempt += 1) {
+      await new Promise(function (resolve) { setTimeout(resolve, 20); });
+    }
+    ${n ? `var eye = document.querySelector('[data-testid="eye"]');
+    for (var i = 0; i < ${n}; i += 1) {
+      if (!eye) throw new Error('Privacy control did not mount');
+      eye.click();
+      await new Promise(function (resolve) { setTimeout(resolve, 20); });
+    }
+    if (Number(eye.dataset.state) !== ${n}) throw new Error('Privacy state did not commit');` : ''}
     ${wantsChart ? `var tabs = [].slice.call(document.querySelectorAll('.chart-tab'));
     var want = ${JSON.stringify(String(chartLabel))};
     // 先按完整文字精确匹配，退化成包含匹配（按钮文字是「独家频段」这种带后缀的）
@@ -317,7 +326,7 @@ function withState(srcHtml, { privacy, chartLabel, filters, detailLabel, collaps
     ${wantsFilter ? `var majors = ${JSON.stringify(String(filters))}.split(',').map(function (x) { return x.trim(); }).filter(Boolean);
     // chip 默认是全选中的，所以这里要「点掉不要的」而不是「点亮要的」。
     // 直接点目标档位会把它关掉，截出来正好是反的。
-    [].slice.call(document.querySelectorAll('.chip')).forEach(function (chip) {
+    [].slice.call(document.querySelectorAll('.chart-filters .chip')).forEach(function (chip) {
       var on = chip.getAttribute('aria-pressed') === 'true';
       var want = majors.indexOf(chip.dataset.major) >= 0;
       if (on !== want) chip.click();
@@ -328,7 +337,7 @@ function withState(srcHtml, { privacy, chartLabel, filters, detailLabel, collaps
     var dtab = dtabs.filter(function (t) { return t.textContent.trim() === dwant; })[0]
             || dtabs.filter(function (t) { return t.textContent.indexOf(dwant) >= 0; })[0];
     if (dtab) dtab.click();` : ''}
-    ${collapse ? `var col = document.getElementById('collapse-chart');
+    ${collapse ? `var col = document.querySelector('[data-testid="collapse-chart"]');
     if (col) col.click();` : ''}
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(act, 0); });
@@ -551,9 +560,9 @@ try {
       if (PREVIEW) {
         const guard = await cdp.send('Runtime.evaluate', {
           expression: `JSON.stringify({
-            eye: document.getElementById('eye')?.dataset.state ?? null,
-            nick: document.getElementById('nick')?.textContent ?? '',
-            uid: document.getElementById('uid')?.textContent ?? '',
+            eye: document.querySelector('[data-testid="eye"]')?.dataset.state ?? null,
+            nick: document.querySelector('[data-testid="nick"]')?.textContent ?? '',
+            uid: document.querySelector('[data-testid="uid"]')?.textContent ?? '',
           })`,
           returnByValue: true,
         }, sessionId).catch(() => null);
@@ -621,10 +630,10 @@ try {
                  底边交集实测为空，所以安全切口必须落在「两栏都不横跨」的位置
                  （交集为空不等于没有干净切点：左栏行间有 3/5px 间隙，右栏间隙恒 0，
                   右栏某行底边落进左栏间隙的高度就是干净的） */
-              left: q('#detail-list .detail-row').map(rng),
-              right: q('#detail-chars-fill .detail-char').map(rng),
+              left: q('[data-testid="detail-list"] .detail-row').map(rng),
+              right: q('.detail-chars-fill .detail-char').map(rng),
               /* 组底边优先：切在组与组之间，图末不会像「组没结束」 */
-              groupBottoms: q('#detail-list .detail-group').map(bottom),
+              groupBottoms: q('[data-testid="detail-list"] .detail-group').map(bottom),
             };
           })())`,
           returnByValue: true,

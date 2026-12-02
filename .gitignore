@@ -35,6 +35,8 @@ docs/shots/
 
 # 包安装产物（包括 packages/*）
 node_modules/
+.pnpm-store/
+packages/report-ui/dist/
 
 # ---------------------------------------------------------------- agent 临时工作区
 # .agents/ 是 coding agent 建的隔离 worktree（`git worktree add`），不是仓库的一部分：

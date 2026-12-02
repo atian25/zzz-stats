@@ -8,6 +8,6 @@
   "files": ["serve.mjs", "index.html", "app.js", "style.css"],
   "dependencies": {
     "@atian25/zzz-stats-sdk": "workspace:*",
-    "@atian25/zzz-stats-skill": "workspace:*"
+    "@atian25/zzz-stats-report": "workspace:*"
   }
 }

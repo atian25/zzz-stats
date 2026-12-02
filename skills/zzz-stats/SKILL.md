@@ -141,7 +141,7 @@ node "$SKILL_DIR/scripts/build-report.mjs" --cwd "$WORK_DIR" \
 
 不传 `--data` 时，脚本只扫描工作目录的 `output/*/data/index.json`：恰好一份才自动使用；多份或没有都报错，不会读其他目录兜底。
 
-默认产物为 `output/<账号名>/report.html`。数据、ECharts 和图标已内嵌，HTML 可单独打开，不需要网络或附带资源目录。构建失败或有校验告警时先排查，不把坏报表交付给用户。
+默认产物为 `output/<账号名>/report.html`。报表由 `@atian25/zzz-stats-report` 的 React 组件生成，数据、React、ECharts 和图标已内嵌，HTML 可单独打开，不需要网络或附带资源目录。构建失败或有校验告警时先排查，不把坏报表交付给用户。
 
 如果构建提示缺图，可运行 `node "$SKILL_DIR/scripts/sync-icons.mjs" --cwd "$WORK_DIR" --data "output/<账号名>/data"`；该步骤需要 Pillow，图标缓存写入 skill 资源目录。目录不可写或下载失败时说明限制，不替换用户数据。
 

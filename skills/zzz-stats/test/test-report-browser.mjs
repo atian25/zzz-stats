@@ -1,41 +1,10 @@
 #!/usr/bin/env node
 /**
- * 产物端到端验收：**浏览器现算的 `__REPORT__` 与 Node 口径完全一致**，且页面真的渲染出来了。
- *
- * ## 这套用例测的是什么（和上一版的差别）
- *
- * 上一版测的是 `assets/report/app.html`（粘贴 JSON 的静态页），那个入口已经按用户要求删除。
- * 现在产物自己是「内嵌原始 JSON + 浏览器现算」，所以这套用例改成**直接打开产物 HTML**，
- * 断言三件事：
- *
- *   A. 等价性：产物里浏览器算出的 `__REPORT__`，与 Node 端 `computeReport()` 对**同一批
- *      fixtures** 算出的对象逐字段相同。`generatedAt` 两侧归一化掉（一个是构建时刻，
- *      一个是本次运行）——除此之外一个字节都不许差。
- *
- *      **注意这一版比上一版更强**：上一版允许 `icons` 的值不同（浏览器是相对路径、
- *      Node 是 dataURL）。现在图标走同一套 sha1 + 同一份 base64 内嵌，两侧必须**完全相同**。
- *
- *   B. 渲染：KPI / 标签 / 主图 tab / 详情 tab / 详情行 / 右栏行 / 主图 svg 全部非空，
- *      且 `#chart` 与 `#chart svg` 的**像素尺寸**都正常。
- *
- *      「元素在、尺寸 0」是真实踩过的坑：ECharts 在容器还是 `display:none` 时 init，
- *      会画出一块 0×0 的 svg —— 结构计数全绿、截图一片空白。
- *
- *   C. console 0 error。
- *
- *   D. 产物内容自检：内嵌的原始 JSON 与 `fixtures/<name>/*.json` 逐键对得上；
- *      产物里 0 处 `/*__` 占位符残留、0 个 `type="module"`、0 处 `await import`。
- *
- * ## 为什么必须是真浏览器
- *
- * 「转换后的 core 在浏览器里算出的结果与 Node 一致」这件事 Node 测不出来：Node import 的
- * 是 ESM 原文件，产物里跑的是**剥掉 export、包进 IIFE、按文本内嵌**的那一份。转换环节坏了，
- * Node 端毫无反应，浏览器端则 `ReferenceError` 白屏或算错 —— 而构建日志照样打印「成功」。
- *
- * 用法（需要 chrome；默认用 file:// 打开，也可走静态服务）：
- *   node skills/zzz-stats/scripts/test-report-browser.mjs
- *   node skills/zzz-stats/scripts/test-report-browser.mjs --data fixtures/multigold --report output/绳匠B/report.html
- *   node skills/zzz-stats/scripts/test-report-browser.mjs --base http://127.0.0.1:8899
+ * Production React HTML end-to-end verification. Browser payload report must
+ * equal independently prepared Node data in every field (only generatedAt is
+ * normalized), raw 13 API files + meta must remain untouched, React renders
+ * actual nonzero SVG dimensions, and console/runtime errors must remain zero.
+ * Run after building fixtures through @atian25/zzz-stats-report/node.
  */
 import { spawn } from 'node:child_process';
 import { readFileSync, mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
@@ -43,10 +12,9 @@ import { join, resolve, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findChrome, chromeArgs } from '../../../packages/sdk/drivers.mjs';
 import { wantsHelp, printHelp } from '../scripts/cli-help.mjs';
-import { existsSync } from 'node:fs';
-import { createHash } from 'node:crypto';
-import { computeReport } from '../assets/report/core.js';
-import { PAYLOAD_ID } from '../scripts/core-inline.mjs';
+import { prepareReport } from '@atian25/zzz-stats-report/node';
+const PAYLOAD_ID = 'zzz-stats-payload';
+const REPORT_DATA_ID = 'zzz-report-data';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SKILL_DIR = resolve(HERE, '..');
@@ -54,7 +22,7 @@ const REPO_DIR = resolve(SKILL_DIR, '..', '..');
 
 if (wantsHelp()) {
   printHelp('test-report-browser', {
-    summary: '用真实浏览器验收产物：浏览器现算的 report 与 Node 口径逐字段相同',
+    summary: '用真实浏览器验收React产物：payload report 与 Node prepare 逐字段相同',
     options: [
       { flag: '--data <dir>', desc: '数据集目录，如 fixtures/baseline（用来独立跑一遍 Node 口径）' },
       { flag: '--report <file>', desc: '要验收的产物，如 output/绳匠A/report.html' },
@@ -108,16 +76,14 @@ ok('没有 type="module" 脚本（会把执行变成异步）', !SCRIPT_MODULE.t
 ok('没有 await import（同上）', !html.includes('await import'));
 ok('没有动态 import(', !/\bimport\s*\(/.test(html));
 
-/*
- * 三段脚本的顺序是硬要求：原始 JSON → core+引导 → charts.js。
- * 顺序错了，charts.js 会在 `__REPORT__` 还没赋值时先跑，静默 return、页面全白。
- */
+// React data must precede the bundled production entry, not the legacy core/charts chain.
 const atPayload = html.indexOf(`id="${PAYLOAD_ID}"`);
-const atBoot = html.indexOf('window.__REPORT__ = out.report');
-const atCharts = html.indexOf('const R = window.__REPORT__');
-ok('三段脚本都在', atPayload >= 0 && atBoot >= 0 && atCharts >= 0,
-  `payload=${atPayload} boot=${atBoot} charts=${atCharts}`);
-ok('顺序正确：原始 JSON → core+引导 → charts.js', atPayload < atBoot && atBoot < atCharts);
+const atReport = html.indexOf(`id="${REPORT_DATA_ID}"`);
+const atBundle = html.indexOf('<script>', atReport);
+ok('原始JSON、report数据与React bundle都在', atPayload >= 0 && atReport >= 0 && atBundle >= 0);
+ok('数据先于React生产入口', atPayload < atReport && atReport < atBundle);
+ok('没有旧charts.js引导链', !html.includes('const R = window.__REPORT__') && !html.includes('window.__REPORT__ = out.report'));
+ok('生产React根存在', html.includes('id="zzz-report-root"'));
 
 // 内嵌的原始 JSON 必须与 fixtures 逐键一致
 const payloadMatch = html.match(new RegExp(`<script type="application/json" id="${PAYLOAD_ID}">([\\s\\S]*?)</script>`));
@@ -128,9 +94,9 @@ ok('内嵌 JSON 可解析', embeddedFiles !== null);
 
 /*
  * 独立跑一遍 Node 口径：用磁盘上的 fixtures（不是产物里的那份 JSON）。
- * 这样「产物里的 JSON 有没有被裁剪/改坏」与「转换后的 core 算得对不对」是两条独立的证据链。
+ * 这样原始 JSON 保真与生产 payload report 的口径正确是两条独立证据链。
  */
-const CFG = JSON.parse(readFileSync(join(SKILL_DIR, 'config/report.json'), 'utf8'));
+const CFG = JSON.parse(readFileSync(join(REPO_DIR, 'packages/report-ui/assets/config/report.json'), 'utf8'));
 const diskFiles = {};
 for (const name of ['index.json', 'meta.json']) {
   try { diskFiles[name] = JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')); } catch { /* meta 可选 */ }
@@ -142,6 +108,7 @@ for (const ch of CFG.channels) {
   }
 }
 const sortedKeys = (o) => JSON.stringify(Object.keys(o).sort());
+ok('磁盘数据集是13响应+meta共14文件', Object.keys(diskFiles).length === 14);
 ok('内嵌 JSON 的键集与磁盘数据集一致', embeddedFiles && sortedKeys(embeddedFiles) === sortedKeys(diskFiles),
   embeddedFiles ? `产物 ${Object.keys(embeddedFiles).length} / 磁盘 ${Object.keys(diskFiles).length}` : '');
 if (embeddedFiles) {
@@ -238,10 +205,10 @@ const COUNTS = `JSON.stringify((()=>{
   const q = (s)=>document.querySelectorAll(s).length;
   const box = (s)=>{const n=document.querySelector(s);if(!n)return null;
     const r=n.getBoundingClientRect();return {w:Math.round(r.width),h:Math.round(r.height)};};
-  return { kpi:q('#kpi .kpi'), tags:q('#tags .tag'), chartTabs:q('#chart-tabs .chart-tab'),
-           detailTabs:q('#detail-tabs .detail-tab'), detailRows:q('#detail-list .detail-row'),
-           charRows:q('#detail-chars .detail-char'), chartSvg:q('#chart svg'),
-           chartBox: box('#chart'), chartSvgBox: box('#chart svg'),
+  return { kpi:q('[data-testid="kpi"] .kpi'), tags:q('[data-testid="tags"] .tag'), chartTabs:q('[data-testid="chart-tabs"] .chart-tab'),
+           detailTabs:q('[data-testid="detail-tabs"] .detail-tab'), detailRows:q('[data-testid="detail-list"] .detail-row'),
+           charRows:q('[data-testid="detail-chars"] .detail-char'), chartSvg:q('[data-testid="chart"] svg'),
+           chartBox: box('[data-testid="chart"]'), chartSvgBox: box('[data-testid="chart"] svg'),
            docH: document.documentElement.scrollHeight };
 })())`;
 
@@ -254,66 +221,27 @@ const url = BASE
   : `file://${REPORT_HTML}`;
 await rpc('Page.navigate', { url });
 /*
- * 等待策略与 screenshot.mjs 完全一致：只等 DOMContentLoaded + 一点字体/首帧时间。
- * **不加任何特殊等待**——这正是 B 项要证明的事：三段同步脚本跑完，
- * 页面在这个时机就已经完整，不需要为「异步加载」补偿。
+ * React commit 与 ECharts布局首帧预算；生产bundle自包含，无网络加载补偿。
  */
 await sleep(2500);
 
 // ---------------------------------------------------------------- A. 等价性
 
 console.log('');
-console.log('A. 等价性（浏览器现算 vs Node 口径）');
+console.log('A. 等价性（浏览器payload report vs Node prepare）');
 
 const ready = await ev(`document.readyState`);
 ok('页面已加载完（readyState=complete）', ready === 'complete', String(ready));
+ok('React报表实例已挂载', await ev(`!!document.querySelector('[data-testid="zzz-report"]')`));
 ok('window.__REPORT__ 已就绪', await ev('!!window.__REPORT__'));
 
-const browserReport = JSON.parse(await ev('JSON.stringify(window.__REPORT__ || null)'));
+const browserReport = JSON.parse(await ev(`JSON.stringify(JSON.parse(document.getElementById('${REPORT_DATA_ID}').textContent).report)`));
+ok('React生产入口暴露的是同一份payload report', await ev(`JSON.stringify(window.__REPORT__) === JSON.stringify(JSON.parse(document.getElementById('${REPORT_DATA_ID}').textContent).report)`));
 
-/*
- * Node 侧独立算一遍。`generatedAt` 不传 —— 两侧随后都归一化掉这个字段。
- * 顺带说明为什么不用「从产物里抠 report」：现在产物里**根本没有**预算好的 report，
- * 有的话 D 项就失败了。所以只能重算，而这恰好是更强的检验。
- *
- * **icons 必须传**：core 只负责把 key 贴到结构上，`report.icons` 由调用方填
- * （core 不知道图标是 dataURL 还是路径）。不传的话 Node 侧 `avatarKey` 全是 null、
- * `icons` 是空对象，于是每一条都会被判成差异 —— 那是用例自己漏了参数，不是产物有问题。
- * 这里按产物里的同一套规则（`dir/id` → sha1 前 16 位 → base64）复算一份。
- */
-const ICONS_DIR = join(SKILL_DIR, 'assets/report/icons');
-function makeNodeIcons() {
-  const byHash = new Map();
-  const byId = new Map();
-  const encode = (dir, id) => {
-    const key = `${dir}/${id}`;
-    if (byId.has(key)) return byId.get(key);
-    const file = join(ICONS_DIR, dir, `${id}.png`);
-    let buf = existsSync(file) ? readFileSync(file) : null;
-    if (!buf) {
-      const fb = join(ICONS_DIR, 'items/_fallback.png');
-      buf = existsSync(fb) ? readFileSync(fb) : null;
-    }
-    if (!buf) { byId.set(key, null); return null; }
-    const hash = createHash('sha1').update(buf).digest('hex').slice(0, 16);
-    if (!byHash.has(hash)) byHash.set(hash, `data:image/png;base64,${buf.toString('base64')}`);
-    byId.set(key, hash);
-    return hash;
-  };
-  return {
-    encode,
-    resolveId: (id) => {
-      for (const dir of ['avatars', 'items']) {
-        if (existsSync(join(ICONS_DIR, dir, `${id}.png`))) return encode(dir, id);
-      }
-      return encode('avatars', id);
-    },
-    map: () => Object.fromEntries(byHash),
-  };
-}
-const nodeIcons = makeNodeIcons();
-const nodeReport = computeReport({ files: diskFiles, cfg: CFG, icons: nodeIcons }).report;
-nodeReport.icons = nodeIcons.map();
+// Independent filesystem input to the new Node API: never reuse HTML report or icons.
+const prepared = prepareReport({ files: diskFiles, logWarn() {} });
+const nodeReport = prepared.report;
+ok('Node prepare 无 fatal', prepared.fatal.length === 0, prepared.fatal.join('; '));
 
 function deepDiff(x, y, path, out) {
   if (x === y) return;
@@ -375,14 +303,15 @@ ok('generatedAt 是个 ISO 时间戳', typeof generatedAt === 'string' && !Numbe
 console.log('');
 console.log('B. 渲染');
 const state = JSON.parse(await ev(COUNTS));
+console.log(`渲染实测：${JSON.stringify(state)}`);
 if (nodeReport.dataIntegrity.complete && !nodeReport.dataIntegrity.message) {
 for (const [k, v] of Object.entries(state)) {
   if (k === 'docH' || k === 'chartBox' || k === 'chartSvgBox') continue;
   ok(`${k} 非空（${v}）`, v > 0);
 }
-ok('#chart 容器有实际尺寸（不是 0×0）',
+ok('[data-testid="chart"] 容器有实际尺寸（不是 0×0）',
   (state.chartBox?.w ?? 0) > 600 && (state.chartBox?.h ?? 0) > 200, JSON.stringify(state.chartBox));
-ok('#chart svg 已铺满容器（不是 0×0 空画布）',
+ok('[data-testid="chart"] svg 已铺满容器（不是 0×0 空画布）',
   (state.chartSvgBox?.w ?? 0) > 600 && (state.chartSvgBox?.h ?? 0) > 200, JSON.stringify(state.chartSvgBox));
 ok('主图 svg 与容器尺寸一致',
   state.chartSvgBox?.w === state.chartBox?.w && state.chartSvgBox?.h === state.chartBox?.h,
@@ -395,13 +324,13 @@ ok('主图 svg 与容器尺寸一致',
 ok('抽卡详情左栏有行', state.detailRows > 0);
 ok('UP 池汇总右栏有行', state.charRows > 0);
 } else {
-  const h1 = await ev("document.querySelector('#h1').textContent");
+  const h1 = await ev("document.querySelector('[data-testid=\"h1\"]').textContent");
   ok('空数据/缺数据时标题明确告知无法判定', h1 === nodeReport.dataIntegrity.message, h1);
   console.log(`h1=${h1}`);
   ok('不判称号或欧非标签', browserReport.title === null && browserReport.tags.length === 0);
   ok('残缺序列不画主图', state.chartSvg === 0);
   ok('仍渲染五格 KPI', state.kpi === 5);
-  ok('每 UP 角色与不歪率显示破折号', await ev("Array.from(document.querySelectorAll('#kpi .v')).slice(0,2).every(x => x.textContent.startsWith('—'))"));
+  ok('每 UP 角色与不歪率显示破折号', await ev("Array.from(document.querySelectorAll('[data-testid=\"kpi\"] .v')).slice(0,2).every(x => x.textContent.startsWith('—'))"));
   ok('右栏不判欧非标记', browserReport.charSummary.every(c => c.luck === null));
   console.log(`缺数据渲染：${JSON.stringify(state)}`);
 }

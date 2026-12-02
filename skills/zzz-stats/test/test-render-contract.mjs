@@ -1,156 +1,63 @@
 #!/usr/bin/env node
-/**
- * 渲染层契约：`buildReport()` 收 Map 与收普通对象必须等价，
- * 以及「采集进 `packages/sdk/`、渲染留 `skills/zzz-stats/scripts/`」这条目录边界。
- *
- * ## 为什么这套留在 skill 里，而不是跟采集测试一起进 `packages/sdk/test/`
- *
- * 它**同时要看两个目录**：`packages/sdk/`（采集）+ `skills/zzz-stats/scripts/`（渲染），
- * 还要读 `config/report.json` 与 `fixtures/`。从仓库层级看最合理。
- * 采集层那份（`packages/sdk/test/test-sdk-transport.mjs`）刻意不读 skill 目录，
- * 所以它能跟着 `packages/sdk/` 单独走。
- *
- * ## 两段断言
- *
- *   1. `buildReport({files})` 收 Map 与收普通对象，产出逐字节相同
- *   2. 目录边界：采集层不碰 skill 资源，渲染器相反
- *
- * 不需要浏览器、不联网。
- *
- * 跑法：node skills/zzz-stats/test/test-render-contract.mjs
- */
-
-import { readFileSync, existsSync } from 'node:fs';
+/** Production React report SDK contract: Map/object equivalence and collection/report isolation. */
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildReport, buildPageAssets, prepareReport } from '@atian25/zzz-stats-report/node';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SKILL_DIR = resolve(HERE, '..');
-/*
- * 边界那一段要同时看 SDK 与 skill/scripts，所以需要仓库根。
- * SDK 在仓库根的 `packages/sdk/`，**不在 skill 里** —— 别从 skill 内部反推它的位置。
- */
 const REPO_DIR = resolve(SKILL_DIR, '..', '..');
 const SDK_DIR = join(REPO_DIR, 'packages/sdk');
-
-let pass = 0;
-let fail = 0;
+const REPORT_DIR = join(REPO_DIR, 'packages/report-ui');
+let pass = 0, fail = 0;
 const ok = (name, cond, detail) => {
-  if (cond) { pass += 1; console.log(`  ✓ ${name}`); }
-  else { fail += 1; console.log(`  ✗ ${name}${detail ? ` —— ${detail}` : ''}`); }
+  if (cond) { pass++; console.log(`  ✓ ${name}`); }
+  else { fail++; console.log(`  ✗ ${name}${detail ? ` —— ${detail}` : ''}`); }
 };
-
-console.log('1. buildReport 收 Map 与收普通对象，产出必须相同');
-{
-  /*
-   * 这条钉的是一个**静默** bug：`buildReport()` 文档说「Map 与普通对象都收」，
-   * 但内嵌原始 JSON 时用的是入参 `files`，而 `JSON.stringify(map)` 是 `{}`。
-   *
-   * 症状不对称，所以最容易漏：构建日志一切正常、没有 fatal、Node 侧口径也全对，
-   * **只有打开产物才崩** —— `statsOf()` 拿到 null，抛
-   * `Cannot read properties of null (reading 'type_stats')`，页面白屏。
-   *
-   * CLI 一直传普通对象，所以从拆分那天起这条路径就没被走到过；
-   * 是 `serve.mjs` 的浏览器验收（真 chrome 打开 /report）抓到的。
-   * 只测了对象那条，就等于只测了承诺的一半 —— 所以这里两条都跑。
-   */
-  /* 报表渲染器在 skill 的 scripts（不在 packages/sdk），它自己定位资源，不用注入 */
-  const build = await import('../scripts/build.mjs');
-  const FIX = join(REPO_DIR, 'fixtures/baseline');
-  const CFG = JSON.parse(readFileSync(join(SKILL_DIR, 'config/report.json'), 'utf8'));
-
-  const map = new Map();
-  const put = (name) => {
-    try { map.set(name, JSON.parse(readFileSync(join(FIX, name), 'utf8'))); } catch { /* 该频道无记录 */ }
-  };
-  put('index.json');
-  put('meta.json');
-  for (const ch of CFG.channels) {
-    put(`cur_pool_stat_${ch.id}.json`);
-    put(`hist_pool_stat_${ch.id}.json`);
-  }
-  ok('fixtures/baseline 能读成 14 个键的 Map', map.size === 14, `${map.size} 个`);
-
-  const quiet = { logWarn: () => {} };
-  const fromMap = build.buildReport({ files: map, cfg: CFG, ...quiet });
-  const fromObj = build.buildReport({ files: Object.fromEntries(map), cfg: CFG, ...quiet });
-  ok('Map 入参无 fatal', fromMap.fatal.length === 0, fromMap.fatal.join('; '));
-
-  const payloadOf = (html) => {
-    const m = html.match(/<script type="application\/json" id="[^"]*">([\s\S]*?)<\/script>/);
-    return m ? m[1] : null;
-  };
-  const pMap = payloadOf(fromMap.html);
-  ok('Map 入参的产物里内嵌 JSON 不是空的', Boolean(pMap) && pMap.trim().length > 1000,
-    pMap ? `${pMap.length} 字符` : '没找到 payload');
-
-  /*
-   * 归一化 generatedAt 之后逐字节比。它是构建时刻，两次调用必然差几毫秒，
-   * 除此之外**一个字节都不许差** —— 差一个字节就说明两条入参路径没有被同等地摊平。
-   */
-  const norm = (s) => s.replace(/20\d{2}-\d{2}-\d{2}T[\d:.]+Z/g, '<T>');
-  ok('Map 与对象的产物归一化后逐字节相同',
-    norm(fromMap.html) === norm(fromObj.html),
-    `Map ${norm(fromMap.html).length} / 对象 ${norm(fromObj.html).length}`);
+const equal = (a, b) => { try { assert.deepEqual(a, b); return true; } catch { return false; } };
+const payloadOf = (html, id) => {
+  const match = html.match(new RegExp(`<script type="application/json" id="${id}">([\\s\\S]*?)</script>`));
+  return match ? JSON.parse(match[1]) : null;
+};
+const stripTime = (report) => { const copy = structuredClone(report); delete copy.generatedAt; return copy; };
+const pageAssets = buildPageAssets();
+console.log('1. React SDK：Map/对象原始数据、report 与生产 HTML 一致');
+for (const fixture of ['baseline', 'multigold']) {
+  const dir = join(REPO_DIR, 'fixtures', fixture);
+  const map = new Map(readdirSync(dir).filter(n => n.endsWith('.json')).map(n => [n, JSON.parse(readFileSync(join(dir, n), 'utf8'))]));
+  const files = Object.fromEntries(map);
+  const fromMap = buildReport({ files: map, pageAssets, logWarn() {} });
+  const fromObj = buildReport({ files, pageAssets, logWarn() {} });
+  ok(`${fixture} 13 files + meta 共14键`, map.size === 14);
+  ok(`${fixture} 两种输入均无 fatal`, fromMap.fatal.length === 0 && fromObj.fatal.length === 0);
+  ok(`${fixture} 内嵌原始14文件逐字段保留`, equal(payloadOf(fromMap.html, 'zzz-stats-payload'), files));
+  ok(`${fixture} Map/对象 report 仅归一 generatedAt 后一致`, equal(stripTime(fromMap.report), stripTime(fromObj.report)));
+  ok(`${fixture} HTML 只归一 generatedAt 后逐字节一致`,
+    fromMap.html.replaceAll(fromMap.report.generatedAt, '<generatedAt>') === fromObj.html.replaceAll(fromObj.report.generatedAt, '<generatedAt>'));
+  ok(`${fixture} 生产 payload report 与 Node prepare 一致`, equal(stripTime(payloadOf(fromMap.html, 'zzz-report-data')?.report), stripTime(prepareReport({ files, logWarn() {} }).report)));
+  ok(`${fixture} 生产 React 根与bundle存在`, fromMap.html.includes('id="zzz-report-root"') && fromMap.html.includes('data-testid') && pageAssets.javascript.length > 1000);
+  ok(`${fixture} 没有旧core-inline/charts引导`, !fromMap.html.includes('const R = window.__REPORT__') && !fromMap.html.includes('window.__REPORT__ = out.report'));
 }
-
-// ------------------------------------------------ 2. 目录边界：采集与报表分属两边
-
-/*
- * 用户拍板的结构：`packages/sdk/` **只放采集**，出报表的留在 `skills/zzz-stats/scripts/`。
- * 判据是「它依赖 skill 资源吗」—— `build.mjs` 有 9 处读 `assets/report/**` 与
- * `assets/vendor/**`，它是**这份报表的渲染器**，不是通用 SDK。
- *
- * 这条很容易被「顺手都搬进 packages 更整齐」带回去，带回去的代价是：
- * 要么渲染器到处 404，要么再加一整套资源注入参数（把耦合换个地方而已）。
- * 所以钉成断言。
- */
-console.log('');
-console.log('2. 目录边界：packages/sdk 只放采集，报表渲染器留 skill/scripts');
-
-const sdkIndex = await import('../../../packages/sdk/index.mjs');
-ok('packages/sdk 导出采集主入口 collectData', typeof sdkIndex.collectData === 'function');
-
-/*
- * **读源码文本，不 import 那个模块。**
- *
- * 试过从 `packages/sdk/index.mjs` 导出一个 `buildReport` 做反向验证 —— 结果用例在
- * **模块解析期**就崩了、退出码 1，但一条断言都没跑（`build.mjs` 静态 `import
- * '../assets/report/core.js'`，搬到 `packages/sdk/` 后解析成 `packages/assets/...`）。
- * 那不算「断言拦住了」，只是崩得早。所以这几条一律 grep 源码。
- */
-const sdkIndexSrc = readFileSync(join(SDK_DIR, 'index.mjs'), 'utf8');
-ok('packages/sdk/index.mjs 不导出 buildReport',
-  !/export\s*\{[^}]*\bbuildReport\b/.test(sdkIndexSrc));
-ok('packages/sdk 不导出 skillAssets（已删，不再有资源路径推断）',
-  !/export\s*\{[^}]*\bskillAssets\b/.test(sdkIndexSrc));
-ok('packages/sdk/ 下没有 build.mjs / core-inline.mjs / template-tokens.mjs',
-  ['build.mjs', 'core-inline.mjs', 'template-tokens.mjs']
-    .every((f) => !existsSync(join(SDK_DIR, f))));
-
-const skillLib = await import('../scripts/index.mjs');
-ok('skill/scripts 导出 buildReport', typeof skillLib.buildReport === 'function');
-ok('两个出口是不同模块', typeof sdkIndex.buildReport === 'undefined' && typeof skillLib.buildReport === 'function');
-
-/* 采集层不许碰 skill 资源：扫源码里的 assets/ 与 config/ 读取 */
-const sdkFiles = ['collect.mjs', 'login-node.mjs', 'login-browser.mjs', 'transport-node.mjs', 'qr.mjs', 'drivers.mjs', 'qr-wait.mjs'];
-const sdkReadsSkill = sdkFiles.filter((f) => {
-  const src = readFileSync(join(SDK_DIR, f), 'utf8');
-  /*
-   * 只认「真的读文件」：`readFileSync(join(SKILL_DIR, 'assets/...'))` 这种。
-   * 错误信息里提到路径（'assets/vendor/... 的绝对路径'）不算 —— 那是在**要求调用方传**。
-   */
-  return /readFileSync\([^)]*(assets\/|config\/report\.json)/.test(src);
-});
-ok('采集层没有任何一处自己读 assets/ 或 config/report.json',
-  sdkReadsSkill.length === 0, sdkReadsSkill.join(', '));
-
-/* 渲染器相反：它就该自己读，靠 SKILL_DIR */
-const buildSrc = readFileSync(join(SKILL_DIR, 'scripts/build.mjs'), 'utf8');
-ok('报表渲染器用 SKILL_DIR 自己定位资源', /const SKILL_DIR = resolve\(HERE, '\.\.'\)/.test(buildSrc));
-const assetReads = (buildSrc.match(/join\(SKILL_DIR/g) || []).length;
-ok('报表渲染器确实在读 skill 资源（≥ 5 处）', assetReads >= 5, `${assetReads} 处`);
-
-console.log('');
-console.log(fail === 0 ? `结果：通过 ${pass} / 失败 0` : `结果：通过 ${pass} / 失败 ${fail}`);
-process.exit(fail === 0 ? 0 : 1);
+console.log('\n2. 采集 SDK 与自带资源的 React 报表包边界');
+const sdk = await import('../../../packages/sdk/index.mjs');
+const skill = await import('../scripts/index.mjs');
+ok('采集主入口 collectData 保留', typeof sdk.collectData === 'function');
+ok('采集 SDK 不导出任何报表入口', !('buildReport' in sdk) && !('prepareReport' in sdk) && !('skillAssets' in sdk));
+ok('skill兼容入口直接使用新报表SDK', skill.buildReport === buildReport && skill.prepareReport === prepareReport);
+const stripComments = src => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+const sdkFiles = ['index.mjs', 'collect.mjs', 'login-node.mjs', 'login-browser.mjs', 'transport-node.mjs', 'qr.mjs', 'drivers.mjs', 'qr-wait.mjs'];
+ok('采集层不依赖React/报表包或读取展示assets/config', sdkFiles.every(file => {
+  const src = stripComments(readFileSync(join(SDK_DIR, file), 'utf8'));
+  return !/from\s+['"][^'"]*(?:react|report-ui|zzz-stats-report)|readFileSync\([^)]*(assets\/|config\/report\.json)/.test(src);
+}));
+ok('采集目录不存在旧报表装配模块', ['build.mjs', 'core-inline.mjs', 'template-tokens.mjs'].every(file => !existsSync(join(SDK_DIR, file))));
+const prepareSrc = stripComments(readFileSync(join(REPORT_DIR, 'node/prepare.mjs'), 'utf8'));
+const nodeSrc = stripComments(readFileSync(join(REPORT_DIR, 'node/index.mjs'), 'utf8'));
+ok('Node prepare 使用包内配置与图标', prepareSrc.includes("new URL('../assets/', import.meta.url)") && prepareSrc.includes("'config/report.json'") && prepareSrc.includes("'report/icons'"));
+ok('新报表资源适配器不依赖旧skill目录或build', !/skills\/|SKILL_DIR|core-inline|template-tokens|scripts\/build/.test(prepareSrc + nodeSrc));
+ok('纯core入口无Node/React依赖', ['index.mjs', 'report.mjs', 'validate.mjs'].every(file => !/node:|from\s+['"]react|import\.meta|\b(?:process|Buffer|require)\b/.test(stripComments(readFileSync(join(REPORT_DIR, 'core', file), 'utf8')))));
+ok('原生React生产页面用同一个ZzzReport', /import\s*\{\s*ZzzReport\s*\}/.test(readFileSync(join(REPORT_DIR, 'src/page.jsx'), 'utf8')));
+console.log(`\n结果：通过 ${pass} / 失败 ${fail}`);
+process.exitCode = fail ? 1 : 0;

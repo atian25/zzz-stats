@@ -25,11 +25,16 @@ const unit = [
   'skills/zzz-stats/test/test-render-contract.mjs',
   'skills/zzz-stats/test/test-data-completeness.mjs',
   'packages/server/test/test-sdk-integration.mjs',
+  'packages/server/test/test-privacy.mjs',
   'scripts/test-preview-privacy.mjs',
+  'packages/report-ui/test/core.mjs',
+  'packages/report-ui/test/http-adapter.mjs',
 ];
 const browser = [
   'packages/sdk/test/test-cdp-chrome.mjs',
   'skills/zzz-stats/test/test-report-browser.mjs',
+  'packages/report-ui/test/browser.mjs',
+  'packages/report-ui/test/login-browser.mjs',
 ];
 const selected = args.includes('--browser') ? browser : args.includes('--all') ? [...unit, ...browser] : unit;
 const output = join(root, 'output');

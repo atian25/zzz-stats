@@ -73,7 +73,7 @@ const WORK_DIR = resolve(argOf('cwd', process.cwd()));
  * 数据集目录：跟 build-report.mjs 同一套规则——**兜底只看 `data/`**，不看 `fixtures/`。
  * 这里传的是「数据集父目录」或「单个数据集目录」都行——父目录下会扫所有子目录。
  */
-const ICONS_DIR = join(SKILL_DIR, 'assets/report/icons');
+const ICONS_DIR = fileURLToPath(new URL('../report/icons/', import.meta.resolve('@atian25/zzz-stats-report/config')));
 const CHECK_ONLY = args.includes('--check');
 const CONCURRENCY = Math.max(1, Math.min(8, Number(argOf('concurrency', '4')) || 4));
 /** 只留 64px 一套。报表最大显示 26 CSS px，DPR2 需要 52px。 */

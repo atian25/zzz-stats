@@ -5,6 +5,14 @@
 
 路径约定：命令从仓库根执行；正文中的 `assets/`、`config/`、`scripts/` 简写均相对 `skills/zzz-stats/`，不是相对本文件或仓库根。`packages/`、`docs/`、`fixtures/`、`output/` 相对仓库根。
 
+## React SDK 迁移（2026-12）
+
+当前生产入口改为 `@atian25/zzz-stats-report`：`core/` 负责相同 ZZZ 口径与校验，`src/` 是原生 React UI，`node/` 是资源加载与独立 HTML 页面生成。采集 SDK 不变。DSH plugin 消费 React 组件，Express/CLI 消费 Node 入口；没有第二套 DOM 渲染器。
+
+每个组件实例的主图版本、详情版本、隐私和代理人/专武筛选状态独立；不注册全局 DOM id，不修改宿主标题；Tooltip 由 React 节点渲染。图表通过 echarts-for-react 管理，ResizeObserver 负责容器尺寸，卸载清理 observer/图表。旧章节里的经典脚本顺序、占位符与旧路径是迁移回归记录，不能用作新组件实现入口。
+
+SDK 默认每次构建重新读取配置和 JSX/CSS bundle，HTTP 继续保存原始 JSON 而不缓存 HTML。生产宿主若使用版本化 bundle 缓存，必须在 UI 资源版本变化时失效，不得冻结账号报表。
+
 ## 谁该读这个文件
 
 | 读者 | 用法 |
