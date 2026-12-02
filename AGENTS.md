@@ -187,8 +187,15 @@
     `/api/events?runId=`、`/report?runId=`、`/api/state?runId=` 都必须带 runId；
     **`/report` 不带 runId 返回 400，绝不猜「最近一个」** —— 猜了就让 A 看到 B 的报表。
     并发上限（`--max-runs`，默认 8）满了返回 503，**不踢掉别人的 run**。
-  - **报表不落盘，只在内存。** `collectData()` 的 files 直接交给 `buildReport()`，
-    HTML 存在 run 上、`/report` 从内存返回，run 结束 + TTL 后释放。
+  - **报表不落盘，只在内存；而且 `/report` 每次请求都现渲染，不缓存 HTML。**
+    run 上存的是**原始采集数据**（`run.files`），`/report` 拿它现调 `buildReport()`（实测 22ms）。
+    用户定的规则：「http server 就读取数据然后渲染，这时候如果改了模版，
+    理论上用之前的 json 数据能看到最新的」。
+    **别把 HTML 预构建后存回 run 里**——那条走过一次，后果是改了模板/口径后，
+    刷新同一个 runId 看到的还是旧样子，只能重新扫码（白费一次登录）。
+    **`config/report.json` 也必须每次现读**（`readCfg()`），不能在进程启动时读成常量：
+    那样改标题/配色要重启服务才生效，而重启又会清掉内存里所有 run。
+    出过「半新半旧」的怪症状——`core.js`/`charts.js` 现读所以新逻辑生效，标题却是缓存的旧值。
     **不要写 `output/`**：多人同时用会互相覆盖（同名昵称 → 同一个账号目录），
     而且这个服务的语义是「当场看一次」；归档是 CLI 的事。
   - **`collectData()` 返回的 `files` 不含 `meta.json`**（它是单独的 `meta` 字段）。

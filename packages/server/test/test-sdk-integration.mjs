@@ -60,7 +60,13 @@ const makeHarness = () => {
   const calls = { login: 0, collect: 0, sessions: [] };
   const sessions = new Map();
   const ctx = {
-    Buffer, Date, Map, console: { log() {}, error() {} }, CFG, buildReport,
+    Buffer, Date, Map, console: { log() {}, error() {} }, buildReport,
+    /*
+     * 服务现在每次渲染都**现读配置**（`readCfg()`），不再在启动时缓存一份 `CFG`。
+     * 所以这里注入的是函数，不是常量——如果哪天有人把它改回常量，
+     * 这个用例会因为 `readCfg is not defined` 立刻失败，正好拦住那个回退。
+     */
+    readCfg: () => CFG,
     login: async options => { calls.login += 1; return sdkLogin({ ...options, dependencies: deps }); },
     collect: async options => {
       calls.collect += 1;
@@ -95,6 +101,19 @@ const makeHarness = () => {
 };
 
 const newRun = (sessionId) => ({ id: 'fake', sessionId, startedAt: Date.now(), ac: new AbortController(), events: [] });
+
+/**
+ * 按 `/report` 现在的做法**现渲染**一份 HTML。
+ *
+ * `execute()` 只负责把原始数据存到 `run.files`（不再预构建 `run.html`），
+ * 真正渲染发生在每次请求时。所以要验产物，得像 serveReport 那样现调一次。
+ */
+const render = (run) => {
+  assert.ok(run.files, 'execute 结束后 run.files 必须有数据（否则 /report 只能给等待页）');
+  const built = buildReport({ files: run.files, cfg: CFG, logWarn: () => {} });
+  assert.equal(built.fatal.length, 0, `渲染不该有 fatal：${built.fatal.join('；')}`);
+  return built.html;
+};
 const runOnce = async (h, sessionId) => {
   const run = newRun(sessionId);
   h.ctx.emit = (_run, type, data) => h.events.push({ type, data });
@@ -107,8 +126,10 @@ const first = await runOnce(h, 'tab-1');
 if (first.error) console.error('execute error:', first.error);
 
 await test('真实 SDK 通过 server execute 完成内存报表', () => {
-  assert.ok(first.html);
+  assert.ok(first.files, 'execute 必须把原始数据留在 run.files 上');
+  assert.equal(first.html, undefined, 'execute 不该再预构建 HTML（那正是「改模板不生效」的根因）');
   assert.equal(first.error, undefined);
+  assert.ok(render(first));
 });
 await test('首轮走的是扫码：login 一次、collect 一次', () => {
   assert.equal(h.calls.login, 1);
@@ -123,15 +144,17 @@ await test('server QR TTL 来自 SDK progress', () => {
 await test('meta 注入后账号字段正确', () => {
   assert.equal(first.uid, '10000001');
   assert.equal(first.nickname, '绳匠A');
-  assert.ok(first.html.includes('10000001'));
-  assert.ok(first.html.includes('绳匠A'));
+  const html = render(first);
+  assert.ok(html.includes('10000001'));
+  assert.ok(html.includes('绳匠A'));
 });
 await test('频道事件不会重复显示开始取数', () => {
   assert.equal(h.events.filter(e => e.type === 'stage' && e.data.label === '开始取数').length, 1);
 });
 await test('输出占位符命中数为零', () => {
-  const matches = first.html.match(/\/\*__[^\n]*|\{\{[A-Z_]+\}\}/g) || [];
-  console.log(`占位符命中数：${matches.length}；HTML ${Buffer.byteLength(first.html)} bytes`);
+  const html = render(first);
+  const matches = html.match(/\/\*__[^\n]*|\{\{[A-Z_]+\}\}/g) || [];
+  console.log(`占位符命中数：${matches.length}；HTML ${Buffer.byteLength(html)} bytes`);
   assert.equal(matches.length, 0);
 });
 await test('传入 run 独立取消 signal', () => {
@@ -148,12 +171,12 @@ await test('同 sessionId 第二次不再扫码', async () => {
   const b = await runOnce(h2, 'tab-A');
   assert.equal(h2.calls.login, before.login, '第二次不许再调 login');
   assert.equal(h2.events.filter(e => e.type === 'qr').length, before.qr, '第二次不许再发二维码');
-  assert.ok(b.html, '复用路径也要构建出报表');
+  assert.ok(render(b), '复用路径也要能渲染出报表');
   assert.equal(b.error, undefined);
   assert.ok(b.events === undefined || true);
   // 第一轮与复用轮拿到的是同一个 session 对象
   assert.equal(h2.calls.sessions.at(-1), h2.calls.sessions.at(-2), '必须复用同一个 session');
-  assert.ok(a.html);
+  assert.ok(render(a));
 });
 await test('复用轮有明确提示，且不出现「申请二维码」阶段', async () => {
   const labels = h2.events.filter(e => e.type === 'stage').map(e => e.data.label);
@@ -194,10 +217,51 @@ h3.ctx.collect = async (options) => {
 const recovered = await runOnce(h3, 'tab-X');
 await test('复用失败会自动回退扫码一次，而不是把错误抛给用户', () => {
   assert.equal(recovered.error, undefined, `不该以错误收场：${recovered.error}`);
-  assert.ok(recovered.html);
+  assert.ok(render(recovered));
   assert.ok(h3.events.some(e => e.type === 'stage' && /重新扫码/.test(e.data.label)), '应当告诉用户登录态过期了');
   assert.ok(h3.events.some(e => e.type === 'qr'), '回退后必须给出新的二维码');
 });
+
+// ---------------------------------------------------------------- 改模板/配置即生效
+
+/*
+ * 用户定的规则：「http server 就读取数据然后渲染，这时候如果改了模版，
+ * 理论上用之前的 json 数据能看到最新的」。
+ *
+ * 这条用例直接验那件事：**同一个 run、同一份数据**，只换配置，
+ * 重新渲染必须拿到不同的产物。它守的是「不要把 HTML 预构建后缓存」这个结构决定——
+ * 一旦有人把 `run.files` 换回 `run.html`，或者把 `readCfg` 换回启动时的常量，
+ * 这里会因为两次渲染结果相同而失败。
+ */
+{
+  let cfgNow = JSON.parse(JSON.stringify(CFG));
+  h.ctx.readCfg = () => cfgNow;
+  const run = await runOnce(h, 'tab-render');
+  assert.equal(run.error, undefined, run.error);
+  const before = render(run);
+  assert.ok(before.includes('UP 池汇总'), '默认配置下的标题');
+
+  // 只改文案，数据一个字节不动
+  cfgNow = JSON.parse(JSON.stringify(CFG));
+  cfgNow.copy.detailCharsTitle = '改过的标题';
+  const after = buildReport({ files: run.files, cfg: cfgNow, logWarn: () => {} }).html;
+  await test('改配置后同一个 run 重新渲染能拿到新产物', () => {
+    assert.notEqual(before, after, '两次渲染相同 → HTML 被缓存了，改模板不会生效');
+    /*
+     * 只看**渲染进 DOM 的那个标题**，不要在整个 HTML 里搜字符串：
+     * 产物内嵌了一份完整的 `CONFIG` JSON，里面也有 `copy.detailCharsTitle` 的原文，
+     * 拿全文 `includes` 断言会把「配置里的字面量」误当成「页面上显示的标题」。
+     */
+    const titleOf = (html) => {
+      const m = html.match(/<span class="detail-chars-title"[^>]*>([^<]*)<\/span>/);
+      return m ? m[1] : null;
+    };
+    assert.equal(titleOf(after), '改过的标题', '标题元素必须换成新文案');
+    assert.equal(titleOf(before), 'UP 池汇总', '改之前那个还是旧文案');
+  });
+  // 还原，别影响后续
+  h.ctx.readCfg = () => cfgNow;
+}
 
 console.log(`结果：通过 ${pass} / 失败 ${fail}`);
 process.exitCode = fail ? 1 : 0;

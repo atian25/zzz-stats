@@ -83,7 +83,23 @@ const ASSET_DIR = HERE;
  *                       只有渲染器要。它**就在 skill 里**，照旧按自己的
  *                       `SKILL_DIR = resolve(HERE, '..')` 定位，服务不需要灌路径。
  */
-const CFG = JSON.parse(readFileSync(fileURLToPath(import.meta.resolve('@atian25/zzz-stats-skill/config')), 'utf8'));
+const CFG_PATH = fileURLToPath(import.meta.resolve('@atian25/zzz-stats-skill/config'));
+
+/*
+ * 报表配置：**每次渲染现读，不缓存**。
+ *
+ * 早先这里是 `const CFG = JSON.parse(readFileSync(...))` —— 进程启动读一次，
+ * 之后一直用那份。于是改 `config/report.json`（标题、配色、文案）后，
+ * 只有重启服务才生效，而重启又会把内存里的 run 全清掉（要重新扫码）。
+ *
+ * 出过一次很迷惑的症状：改了标题，刷新报表看到的是**半新半旧**——
+ * `core.js` / `charts.js` 是每次构建现读的所以新逻辑生效了，
+ * 但标题来自这份缓存，还是旧的。
+ *
+ * 配置只有几十 KB，跟着 22ms 的渲染一起读没有意义去做缓存；
+ * 真要缓存也得跟着 mtime 失效，那反而更难对。
+ */
+const readCfg = () => JSON.parse(readFileSync(CFG_PATH, 'utf8'));
 
 /**
  * 介绍页背景图。
@@ -333,8 +349,21 @@ function startRun(sessionId = null) {
      * 那就老老实实扫码（不回退到任何全局缓存）。
      */
     sessionId: typeof sessionId === 'string' && sessionId ? sessionId : null,
-    /** 构建好的报表 HTML。**只在内存里**，不写盘。 */
-    html: null,
+    /**
+     * 采集到的**原始数据**（14 个键的 Map）。这是 run 的真身。
+     *
+     * **不预先构建 HTML**（这条改错过一次）：早先把 `buildReport()` 的结果
+     * 存成 `run.html` 直接返回，于是「改模板 / 改口径」对已经采过的 run 永远无效——
+     * 刷新看到的是那份冻结的 HTML。用户原话：「http server 就读取数据然后渲染，
+     * 这时候如果改了模版，理论上用之前的 json 数据能看到最新的」。
+     *
+     * 现在 `/report` 每次都拿这份原始数据现调 `buildReport()`（实测 22ms），
+     * 所以改了 `template.html` / `charts.js` / `config/report.json`，
+     * 刷新同一个 runId 就能看到新效果，不需要重新扫码。
+     *
+     * 仍然**只在内存里**，不写盘（多人同时用会互相覆盖账号目录）。
+     */
+    files: null,
     /** 报表里的账号信息，供 /report 的标题与实际核对。 */
     reportTitle: '',
     error: null,
@@ -510,19 +539,25 @@ async function execute(run) {
       ordered.set(k, v);
     }
 
+    /*
+     * 先**试构建一次**：不带这一步，模板写坏时要等到用户点开报表才发现，
+     * 而那时进度条已经走到「完成」，看起来像成功。
+     *
+     * 但**只在这里校验、不保存 HTML** —— 真正的渲染发生在每次 `/report` 请求时，
+     * 这样改模板/口径后刷新即可生效（见 `run.files` 的注释）。
+     * 22ms 一次，不必缓存。
+     */
+    run.files = ordered;
     const built = buildReport({
       files: ordered,
-      cfg: CFG,
+      cfg: readCfg(),
       logWarn: (m) => console.log(`[zzz ${run.id}]`, redact(m)),
     });
     if (built.fatal.length) {
       throw new Error(`构建失败（${built.fatal.length} 个致命问题）：\n${built.fatal.join('\n')}`);
     }
-
-    run.html = built.html;
-    run.reportTitle = run.nickname ? `${run.nickname} · 调频数据` : '调频数据';
     const kb = (Buffer.byteLength(built.html) / 1024 / 1024).toFixed(2);
-    log(`报表已构建（${kb} MB，仅内存）`);
+    log(`报表已就绪（${kb} MB，每次请求现渲染）`);
 
     emit(run, 'done', {
       url: `/report?runId=${encodeURIComponent(run.id)}`,
@@ -654,6 +689,19 @@ function subscribe(req, res, run) {
 }
 
 /** 从内存返回某个 run 的报表。**不读磁盘、不写磁盘。** */
+/**
+ * 渲染并返回一份报表。**每次请求都现算**，不缓存 HTML。
+ *
+ * 用户定的规则：「http server 就读取数据然后渲染，这时候如果改了模版，
+ * 理论上用之前的 json 数据能看到最新的」。
+ *
+ * 早先这里返回的是采集时就构建好的 `run.html`，那份 HTML 一旦生成就冻结：
+ * 之后改了 `template.html` / `charts.js` / `config/report.json`，
+ * 刷新同一个 runId 看到的还是旧样子，只能重新扫码——白白浪费一次登录。
+ *
+ * 现在改渲染存储在 run 上的**原始数据**。`buildReport()` 实测 22ms，
+ * 没必要为这点开销再做缓存；而缓存一旦做了，又会出现「改了模板不生效」的同类问题。
+ */
 function serveReport(res, run) {
   if (!run) {
     sendHtml(res, pageMessage(
@@ -663,16 +711,43 @@ function serveReport(res, run) {
     ), 404);
     return;
   }
-  if (run.html) {
-    sendHtml(res, run.html);
-    return;
-  }
   if (run.error) {
     sendHtml(res, pageMessage('这次运行失败了', escapeHtml(run.error), 500), 500);
     return;
   }
-  // 还在跑：给一个会自动刷新的等待页，而不是 404
-  sendHtml(res, pageMessage('报表还在生成中', '这次运行还没有跑完，页面会自动刷新。', 202, true), 202);
+  // 还在跑 / 还没拿到数据：给一个会自动刷新的等待页，而不是 404
+  if (!run.files) {
+    sendHtml(res, pageMessage('报表还在生成中', '这次运行还没有跑完，页面会自动刷新。', 202, true), 202);
+    return;
+  }
+  /*
+   * 现渲染。异常不能把服务打挂，也不能让用户看到一坨堆栈——
+   * 用一个可读的错误页代替，并把真实原因写进服务端日志。
+   */
+  let built;
+  try {
+    built = buildReport({
+      files: run.files,
+      cfg: readCfg(),
+      logWarn: (m) => console.log(`[zzz ${run.id}]`, redact(m)),
+    });
+  } catch (e) {
+    const message = redact(e?.message ?? String(e)) || '未知错误';
+    console.error(`[zzz ${run.id}] 渲染失败：`, message);
+    sendHtml(res, pageMessage('报表渲染失败', escapeHtml(message), 500), 500);
+    return;
+  }
+  if (built.fatal.length) {
+    const text = built.fatal.join('\n');
+    console.error(`[zzz ${run.id}] 渲染时校验失败：`, text);
+    sendHtml(res, pageMessage(
+      '报表校验失败',
+      `<pre style="white-space:pre-wrap;text-align:left">${escapeHtml(text)}</pre>`,
+      500,
+    ), 500);
+    return;
+  }
+  sendHtml(res, built.html);
 }
 
 function escapeHtml(s) {
@@ -799,7 +874,7 @@ const server = createServer((req, res) => {
       return sendJson(res, 200, {
         runId: run.id,
         finished: run.finished,
-        hasReport: Boolean(run.html),
+        hasReport: Boolean(run.files),
         error: run.error,
         uid: run.uid,
         nickname: run.nickname,
