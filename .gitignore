@@ -36,5 +36,11 @@ docs/shots/
 # 包安装产物（包括 packages/*）
 node_modules/
 
+# ---------------------------------------------------------------- agent 临时工作区
+# .agents/ 是 coding agent 建的隔离 worktree（`git worktree add`），不是仓库的一部分：
+# 里面是分支的完整副本，永远不该入库——`git add -A` 会把整份副本塞进来。
+# 它此前既没被跟踪也没被忽略，属于「随时可能被误提交」的状态，所以在这里显式挡掉。
+/.agents/
+
 # 系统垃圾
 .DS_Store
