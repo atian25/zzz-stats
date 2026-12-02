@@ -188,6 +188,11 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
         losts.push({
           name: g.name,
           itemId: g.itemId,
+          /*
+           * 类型：右栏「UP 池汇总」要按它决定写「影画N」还是「精炼N」。
+           * 音擎频段歪出来的是**常驻音擎**，角色频段歪出来的是角色 —— 必须照抄原始记录。
+           */
+          itemType: g.itemType,
           count: g.count,
           sort: g.sort,
           // 非 UP 角色 tip 的「逐次来源」要用它来排时间、标版本（见 charSummary 的 ③）
@@ -222,6 +227,8 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
         round.side.push({
           name: golds[j].name,
           itemId: golds[j].itemId,
+          // 同上：十连副金也可能是音擎（音擎频段的十连）
+          itemType: golds[j].itemType,
           count: golds[j].count,
           sort: golds[j].sort,
           recordTime: golds[j].recordTime,
@@ -1111,14 +1118,45 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
     return null;
   }
 
+  /**
+   * 右栏「UP 池汇总」的构成：**角色 + 音擎**。
+   *
+   * 用户要求：「代理人汇总那个 Tab 把专武的数据也补进来吧，一样，非 UP 的放在后面」，
+   * 并选定「独立行、和代理人同一列表」+「范围含常驻频段抽到的音擎」。
+   *
+   * ## 为什么音擎能进来，邦布不能
+   *
+   * 音擎和角色一样有 `is_up` 语义（音擎频段也是 50/50：输了给常驻音擎），
+   * 也有「重复获得」——只是术语不叫影画，叫**精炼**。所以它可以复用同一套
+   * `appearances` / `upRounds` / `pulls` 口径，只是渲染时把「影画N」换成「精炼N」。
+   *
+   * 邦布整列都是邦布、没有 UP/非 UP 之分，也没有「重复获得」的意义，仍不进来。
+   *
+   * ## 常驻频段里的音擎
+   *
+   * 用户选的范围包含常驻池抽到的音擎。它们**不是专武**（常驻池没有 UP 音擎），
+   * 所以 `isUp` 为 false，会排到列表后面——与用户「非 UP 的放在后面」一致。
+   *
+   * 判据是 `itemType`，与 `detailRows()` 标记「本体/影画」用的是同一个字段。
+   */
+  const SUMMARY_ITEM_TYPES = new Set(['ItemType_Avatar', 'ItemType_Weapon']);
+  /** 音擎重复获得叫精炼，不叫影画。 */
+  const isWeaponType = (t) => t === 'ItemType_Weapon';
+
   function charSummary() {
     const byId = new Map();
-    const touch = (itemId, name) => {
+    const touch = (itemId, name, itemType) => {
       let cur = byId.get(itemId);
       if (!cur) {
         cur = {
           itemId,
           name,
+          /*
+           * 条目类型：`ItemType_Avatar` / `ItemType_Weapon`。
+           * 渲染层靠它决定写「影画N」还是「精炼N」——**术语不能混**。
+           * 同一个 itemId 一定是同一种类型，取首次见到的那条即可。
+           */
+          itemType,
           appearances: 0,
           pulls: 0,
           lastTime: 0,
@@ -1147,8 +1185,8 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
     // ① 出现次数 / 最后获得时间：跨全部频段
     for (const channel of channelReports) {
       for (const g of channel.golds) {
-        if (g.itemType !== 'ItemType_Avatar') continue;
-        const cur = touch(g.itemId, g.name);
+        if (!SUMMARY_ITEM_TYPES.has(g.itemType)) continue;
+        const cur = touch(g.itemId, g.name, g.itemType);
         cur.appearances += 1;
         if (g.recordTime > cur.lastTime) cur.lastTime = g.recordTime;
       }
@@ -1162,9 +1200,14 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
      * fixtures/baseline 19 个 UP 角色合计 2448 = 2372 + 76，一抽不差。
      */
     for (const channel of channelReports) {
-      if (!channel.has5050 || channel.kind !== 'avatar') continue;
+      /*
+       * 音擎频段同样是 50/50（输了给常驻音擎、期间也可能歪出角色），
+       * 所以 UP 轮的统计要把 `kind === 'weapon'` 也算进来。
+       * 判据用 `has5050`，不写死频道类型——这条口径只关心「这个频道有没有 50/50」。
+       */
+      if (!channel.has5050) continue;
       for (const r of channel.rounds) {
-        const up = touch(r.itemId, r.name);
+        const up = touch(r.itemId, r.name, r.itemType);
         up.upRounds += 1;
         up.pulls += r.total;
         if (r.off > 0 || r.guar) up.lostRounds += 1;
@@ -1196,12 +1239,12 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
           losses: (r.losts ?? []).map((x) => ({ name: x.name, count: x.count })),
         });
         for (const x of r.losts ?? []) {
-          const c = touch(x.itemId, x.name);
+          const c = touch(x.itemId, x.name, x.itemType);
           c.lostOut += 1;
           c.lostOutMain += 1;
         }
         for (const x of r.side ?? []) {
-          const c = touch(x.itemId, x.name);
+          const c = touch(x.itemId, x.name, x.itemType);
           c.lostOut += 1;
           c.lostOutSide += 1;
         }
@@ -1235,11 +1278,18 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
      * 这三处覆盖了所有能产出角色的地方。口径差异（常驻的 count 是「距上一金」）不影响条数。
      */
     for (const channel of channelReports) {
-      // a) 抽 UP 时歪出 + b) 十连副金：都在 has5050 的角色频道里
-      if (channel.has5050 && channel.kind === 'avatar') {
+      /*
+       * a) 抽 UP 时歪出 + b) 十连副金：都在 has5050 的频道里。
+       *
+       * **`kind === 'avatar'` 这个限制必须去掉**：音擎频段同样有 50/50，
+       * 它歪出来的是常驻音擎，那些同样要进右栏才有 `sources` 可写。
+       * 不加进来就会让「音擎出现次数 ≠ sources 条数」，而构建期有一条
+       * 断言正是拿这两个数对账的（非 UP 角色来源闭合）。
+       */
+      if (channel.has5050) {
         for (const r of channel.rounds) {
           for (const x of r.losts ?? []) {
-            const c = touch(x.itemId, x.name);
+            const c = touch(x.itemId, x.name, x.itemType);
             c.sources.push({
               kind: 'lost',
               recordTime: x.recordTime,
@@ -1250,7 +1300,7 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
             });
           }
           for (const x of r.side ?? []) {
-            const c = touch(x.itemId, x.name);
+            const c = touch(x.itemId, x.name, x.itemType);
             c.sources.push({
               kind: 'side',
               recordTime: x.recordTime,
@@ -1262,11 +1312,17 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
           }
         }
       }
-      // c) 常驻频段直接出
+      /*
+       * c) 常驻频段直接出。
+       *
+       * 用户选定的范围包含「常驻抽到的音擎」，所以这里不能再只收角色——
+       * 常驻池里音擎与角色混排，只收角色会让那些音擎缺 `sources`。
+       * 它们不会是 UP 音擎（常驻池没有 UP），因此排到列表后面。
+       */
       if (channel.kind === 'permanent') {
         for (const g of channel.golds) {
-          if (g.itemType !== 'ItemType_Avatar') continue;
-          const c = touch(g.itemId, g.name);
+          if (!SUMMARY_ITEM_TYPES.has(g.itemType)) continue;
+          const c = touch(g.itemId, g.name, g.itemType);
           c.sources.push({
             kind: 'perm',
             recordTime: g.recordTime,
@@ -1282,8 +1338,15 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
       .map((x) => ({
         itemId: x.itemId,
         name: x.name,
+        /** `ItemType_Avatar` / `ItemType_Weapon`。渲染层靠它选「影画N」还是「精炼N」。 */
+        itemType: x.itemType,
         appearances: x.appearances,
-        // 影画 = 出现次数 − 1，第 1 只给 0
+        /*
+         * 重复获得次数 = 出现次数 − 1，第 1 只给 0。
+         *
+         * 字段名沿用 `portraits`（影画）是为了不动渲染层与既有断言；
+         * **音擎这一列在语义上是「精炼」**，渲染时按 `itemType` 换词，不叫影画。
+         */
         portraits: Math.max(0, x.appearances - 1),
         pulls: x.pulls,
         lastTime: x.lastTime,
@@ -1320,7 +1383,15 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
          */
         luck: dataIntegrity.complete ? luckOf({ isUp: x.upRounds > 0, upRounds: x.upRounds, pulls: x.pulls }, CFG.numbers) : null,
       }))
+      /*
+       * 排序：**UP 在前，非 UP 在后**（用户明确要求「非 UP 的放在后面」）。
+       *
+       * 同组内再按「角色在音擎前」：音擎只有一种语义（精炼），
+       * 混排会让读者以为某个音擎是某个角色的专武，那是数据里没有的信息。
+       * 最后按获得时间从新到旧，并列再按 itemId 稳定排序。
+       */
       .sort((a, b) => Number(b.isUp) - Number(a.isUp)
+        || Number(isWeaponType(a.itemType)) - Number(isWeaponType(b.itemType))
         || b.lastTime - a.lastTime
         || String(a.itemId).localeCompare(String(b.itemId)));
   }

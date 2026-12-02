@@ -1938,6 +1938,10 @@
        * 影画超过 6 时加一个弱化标记：游戏内 6 影封顶，多出来的只可能是重复获取。
        * 不是错误，但读者需要知道「这个 7 是按记录算的，不是游戏里的 7 影」。
        */
+      /*
+       * 超过上限时标一下。角色上限 6 影；音擎的精炼上限不同（游戏内 6 阶），
+       * 但两边的「上限」都是同一件事：多出来的只可能是重复获得，不是新等级。
+       */
       if (c.portraits > CFG.numbers.portraitsCap) {
         top.appendChild(el('span', 'detail-char-overcap', `${c.portraits} · 超上限`));
       }
@@ -1969,10 +1973,18 @@
        * 而且用户明确说过不要任何解释文字，语义用 aria-label 交代就够了。
        */
       const stats = el('div', 'detail-char-stats');
-      // 影画徽标 —— 两种角色都有
+      /*
+       * 重复获得徽标：**角色写「N 影」，音擎写「N 精炼」**。
+       *
+       * 用户要求把专武数据补进这一栏，但音擎重复获得是精炼，不是影画——
+       * 沿用「影」会给音擎贴错术语。术语统一走 `dupTerm()`，tip 与徽标共用。
+       */
+      const term = dupTerm(c);
       const badge = el('span', 'detail-char-portraits');
-      badge.textContent = `${c.portraits} 影`;
-      badge.dataset.tip = `${c.name} 在全部频段的记录中出现 ${c.appearances} 次；第 1 只给 0 影，之后每只 +1 影`;
+      badge.textContent = `${c.portraits} ${c.itemType === 'ItemType_Weapon' ? '精炼' : '影'}`;
+      badge.dataset.tip = c.itemType === 'ItemType_Weapon'
+        ? `${c.name} 在全部频段的记录中出现 ${c.appearances} 次；第 1 把给 0 精炼，之后每把 +1 精炼`
+        : `${c.name} 在全部频段的记录中出现 ${c.appearances} 次；第 1 只给 0 影，之后每只 +1 影`;
       stats.appendChild(badge);
 
       if (c.isUp) {
@@ -2086,6 +2098,16 @@
    * 行内那一格删掉了（用户要行内更干净），歪数挪到最后一行的均抽后面。
    * 所以**行内不许再出现「歪」字**，也别把均抽加回行内。
    */
+  /**
+   * 重复获得次数的术语：**角色叫「影画」，音擎叫「精炼」**。
+   *
+   * 用户要求把专武数据补进这一栏，但音擎重复获得在游戏里是精炼，不是影画。
+   * 沿用「影画」会给音擎贴一个错误术语。判据是 `c.itemType`，构建期已写好。
+   */
+  function dupTerm(c) {
+    return c.itemType === 'ItemType_Weapon' ? '精炼' : '影画';
+  }
+
   function buildCharTip(c) {
     /*
      * 非 UP 角色：**逐影注明每一只的来源**，不再写「没当过 UP」。
@@ -2128,7 +2150,7 @@
      * 条数对不上时不输出半截内容——半截列表比没有列表更容易被当成完整答案。
      */
     if (!c.isUp) {
-      const head = `${c.name} · ${c.portraits} 影`;
+      const head = `${c.name} · ${c.portraits} ${dupTerm(c)}`;
       const srcs = c.sources ?? [];
       if (!srcs.length || srcs.length !== c.appearances) return head;
       const detail = srcs.map((s, i) => {
@@ -2186,8 +2208,8 @@
         + (c.lostRounds > 0 ? ` · 歪 ${c.lostRounds} 次` : '');
     if (!lines.length) {
       return avgLine
-        ? `${c.name} · ${c.portraits} 影 · ${c.pulls} 抽\n${avgLine}`
-        : `${c.name} · ${c.portraits} 影 · ${c.pulls} 抽`;
+        ? `${c.name} · ${c.portraits} ${dupTerm(c)} · ${c.pulls} 抽\n${avgLine}`
+        : `${c.name} · ${c.portraits} ${dupTerm(c)} · ${c.pulls} 抽`;
     }
     return avgLine ? lines.join('\n') + '\n' + avgLine : lines.join('\n');
   }

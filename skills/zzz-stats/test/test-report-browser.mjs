@@ -393,7 +393,7 @@ ok('主图 svg 与容器尺寸一致',
  * 光看 KPI 完全发现不了。
  */
 ok('抽卡详情左栏有行', state.detailRows > 0);
-ok('代理人汇总右栏有行', state.charRows > 0);
+ok('UP 池汇总右栏有行', state.charRows > 0);
 } else {
   const h1 = await ev("document.querySelector('#h1').textContent");
   ok('空数据/缺数据时标题明确告知无法判定', h1 === nodeReport.dataIntegrity.message, h1);

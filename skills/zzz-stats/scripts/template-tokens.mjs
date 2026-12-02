@@ -50,7 +50,7 @@ export function textSubs(cfg) {
     '/*__COPY_CHART_TITLE__*/': cfg.copy.chartTitle ?? '抽卡总览',
     '/*__COPY_DETAIL_TITLE__*/': cfg.copy.detailTitle ?? '抽卡详情',
     // 右栏标题和「抽卡详情」并列在头部，由模板输出（不是 charts.js 画的）
-    '/*__COPY_DETAIL_CHARS_TITLE__*/': cfg.copy.detailCharsTitle ?? '代理人汇总',
+    '/*__COPY_DETAIL_CHARS_TITLE__*/': cfg.copy.detailCharsTitle ?? 'UP 池汇总',
     '/*__COPY_MERGE_TOGGLE__*/': cfg.copy.mergeToggle ?? '真实抽数',
     /*
      * `copy.detailFilterEmpty`（「当前版本筛选下没有记录」）**不在这里**。

@@ -63,7 +63,7 @@ try {
     const cli = spawnSync(process.execPath, [join(root, 'skills/zzz-stats/scripts/build-report.mjs'), '--data', dir, '--out', join(dir, 'report.html'), '--cwd', dir], { encoding: 'utf8' });
     const { report, internals } = computeReport({ files, cfg });
     const up = internals.channelReports.filter(c => c.has5050 && c.kind === 'avatar');
-    console.log(JSON.stringify({ scenario: name, upCount: report.metrics.upCount, pullsPerUp: report.metrics.pullsPerUp, title: report.title?.name ?? null, exit: cli.status, summaryPulls: report.charSummary.filter(c => c.isUp).reduce((s,c) => s+c.pulls,0), officialPulls: up.reduce((s,c)=>s+c.effectivePulls,0), diagnostic: cli.status ? cli.stderr.trim() : (report.dataIntegrity?.message ?? null) }));
+    console.log(JSON.stringify({ scenario: name, upCount: report.metrics.upCount, pullsPerUp: report.metrics.pullsPerUp, title: report.title?.name ?? null, exit: cli.status, summaryPulls: report.charSummary.filter(c => c.isUp && c.itemType !== 'ItemType_Weapon').reduce((s,c) => s+c.pulls,0), officialPulls: up.reduce((s,c)=>s+c.effectivePulls,0), diagnostic: cli.status ? cli.stderr.trim() : (report.dataIntegrity?.message ?? null) }));
     if (measure) continue;
     assert.equal(cli.status, 0, `${name}: ${cli.stderr}`);
     const zero = name === 'zero-account-omitted-returns';
@@ -177,6 +177,36 @@ try {
     const seenMax = Math.max(...marked.filter((r) => r.itemId === upAvatar.item_id)
       .map((r) => (r.portrait === '本体' ? 0 : Number(String(r.portrait).replace('影画', '')))));
     assert.equal(seenMax, crossChar.portraits, '左栏最高影画必须与右栏 portraits 一致');
+    passed += 4;
+
+    /*
+     * 右栏「UP 池汇总」的构成：**角色 + 音擎，邦布不许进**。
+     *
+     * 用户要求「把专武的数据也补进来」，并选定「独立行、同一列表」+「范围含常驻抽到的音擎」。
+     * 三条一起断言，因为它们各自都能被单独改错：
+     *   ① 音擎必须出现（被改回「只收角色」就会是 0 条）；
+     *   ② 邦布一条都不许有（常驻/邦布里全是邦布，口径一松就会混进来）；
+     *   ③ UP 在前、非 UP 在后（用户明确要求），且每条都要有 `itemType` 供渲染层选术语。
+     */
+    const withWeapons = buildReport({ files: copy(), cfg, logWarn: () => {} });
+    assert.equal(withWeapons.fatal.length, 0, `右栏收音擎后不该有 fatal：${withWeapons.fatal.join('；')}`);
+    const summary = withWeapons.report.charSummary ?? [];
+    const weapons = summary.filter((c) => c.itemType === 'ItemType_Weapon');
+    const bangboo = summary.filter((c) => c.itemType === 'ItemType_Bangboo');
+    assert.ok(weapons.length > 0, '右栏应当包含音擎条目（专武数据已按要求补进来）');
+    assert.equal(bangboo.length, 0, '邦布没有 UP/非 UP 之分，不许进右栏');
+    assert.ok(summary.every((c) => c.itemType), '每条都必须带 itemType，渲染层靠它选「影画/精炼」');
+    const firstNonUp = summary.findIndex((c) => !c.isUp);
+    assert.ok(firstNonUp > 0, '应当同时有 UP 与非 UP 条目');
+    assert.ok(
+      summary.slice(firstNonUp).every((c) => !c.isUp),
+      '非 UP 的必须全部排在后面（用户要求，不许把非 UP 混在 UP 中间）',
+    );
+    // 音擎的重复次数在游戏里叫「精炼」，数据层仍复用 portraits 字段，渲染层换词
+    assert.ok(
+      weapons.every((c) => Number.isInteger(c.portraits) && c.portraits === Math.max(0, c.appearances - 1)),
+      '音擎的重复次数口径必须与角色一致：出现次数 − 1',
+    );
     passed += 4;
 
     console.log(`完整性回归：${passed} 场景通过`);

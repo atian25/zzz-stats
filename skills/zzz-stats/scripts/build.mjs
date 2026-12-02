@@ -40,6 +40,18 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SKILL_DIR = resolve(HERE, '..');
 
 /**
+ * 右栏「UP 池汇总」允许的条目类型：**角色 + 音擎**。
+ *
+ * 用户要求把专武数据补进这一栏，音擎因此从「非法条目」变成合法条目。
+ * 邦布仍然不在其中（没有 UP/非 UP 之分、也没有重复获得的意义）。
+ *
+ * **这份表必须与 `assets/report/core.js` 的 `SUMMARY_ITEM_TYPES` 一致**——
+ * core 决定收哪些，这里断言「收进来的都合法」，两处漂移就会出现
+ * 「构建通过但右栏混进邦布」或者「音擎被误报成非法条目」。
+ */
+const SUMMARY_TYPES = new Set(['ItemType_Avatar', 'ItemType_Weapon']);
+
+/**
  * 把一份数据集构建成单文件 HTML 报表。**不写盘。**
  *
  * @param {object} args
@@ -430,7 +442,8 @@ export function buildReport({ files, cfg, logWarn = (m) => console.warn(m) } = {
     const perChannelAppear = new Map();
     for (const channel of channelReports) {
       for (const g of channel.golds) {
-        if (g.itemType !== 'ItemType_Avatar') continue;
+        // 角色与音擎都算（右栏两种都有），邦布不算——它不进右栏
+        if (!SUMMARY_TYPES.has(g.itemType)) continue;
         const k = `${g.itemId}@${channel.id}`;
         perChannelAppear.set(k, (perChannelAppear.get(k) ?? 0) + 1);
       }
@@ -443,12 +456,33 @@ export function buildReport({ files, cfg, logWarn = (m) => console.warn(m) } = {
         fatal.push(`右栏 ${c.name} 出现 ${c.appearances} 次，但单频道最多就有 ${maxOne} 次：影画疑似按频道分开算了（必须跨全部频段合并）`);
       }
     }
-    const nonAvatar = (report.charSummary ?? []).filter((c) => {
+    /*
+     * 右栏只许有**角色**与**音擎**两种，邦布一律不许进。
+     *
+     * 用户后来要求「代理人汇总把专武的数据也补进来」并选定「独立行、同一列表」，
+     * 所以音擎现在是合法条目。但**邦布仍然不合法**：整列都是邦布、没有 UP/非 UP 之分，
+     * 也没有「重复获得」的意义，进右栏只会污染这一列。
+     *
+     * 这条断言原来写的是「非角色一律 fatal」，现在是「非角色且非音擎」。
+     * 别把它改回「只许角色」——那会和 core.js 的 `SUMMARY_ITEM_TYPES` 直接打架。
+     */
+    const illegal = (report.charSummary ?? []).filter((c) => {
       const g = channelReports.flatMap((ch) => ch.golds).find((x) => x.itemId === c.itemId);
-      return g && g.itemType !== 'ItemType_Avatar';
+      return g && !SUMMARY_TYPES.has(g.itemType);
     });
-    for (const c of nonAvatar) {
-      fatal.push(`右栏含非角色条目 ${c.name}(${c.itemId})：音擎 / 邦布没有影画概念，不该进右栏`);
+    for (const c of illegal) {
+      fatal.push(`右栏含邦布条目 ${c.name}(${c.itemId})：邦布没有 UP/非 UP 之分，不该进右栏`);
+    }
+    /*
+     * 反过来也要挡：右栏条目的 `itemType` 必须与原始金记录一致。
+     * 漂了就会让音擎写成「影画N」（境界：音擎重复是精炼）。
+     */
+    for (const c of report.charSummary ?? []) {
+      const g = channelReports.flatMap((ch) => ch.golds).find((x) => x.itemId === c.itemId);
+      if (!g) continue;
+      if (c.itemType !== g.itemType) {
+        fatal.push(`右栏 ${c.name} 的类型是 ${c.itemType}，原始记录是 ${g.itemType}：音擎要写「精炼」不是「影画」`);
+      }
     }
   }
 
@@ -484,8 +518,13 @@ export function buildReport({ files, cfg, logWarn = (m) => console.warn(m) } = {
     if (upChannels.length) {
       const names = upChannels.map((c) => c.label).join(' + ');
       const official = upChannels.reduce((s, c) => s + c.effectivePulls, 0);
+      /*
+       * **只累加角色**。右栏现在也装音擎，但音擎的 UP 抽数属于音擎频段，
+       * 与这里比对的「独家 + 独家重映」不是同一批抽。把它们一起加进来
+       * 会让这个和凭空多出音擎频段的那几百抽（实测 3038 ≠ 2448）。
+       */
       const ours = (report.charSummary ?? [])
-        .filter((c) => c.isUp)
+        .filter((c) => c.isUp && c.itemType !== 'ItemType_Weapon')
         .reduce((s, c) => s + c.pulls, 0);
       // 右栏是跨频道合计，缺频道时不能拿它与完整频道子集相比较。
       if (upChannels.length === allUpChannels.length && ours !== official) {
