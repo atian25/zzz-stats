@@ -739,9 +739,22 @@ export function buildReport({ files, cfg, logWarn = (m) => console.warn(m) } = {
             if (mismatchSamples.length < 5) mismatchSamples.push(`${ch.label}/${mode} ${r.name} 右栏没有这个角色`);
             continue;
           }
-          // 右栏这一条记录是第几只
-          const list = sum.isUp ? (sum.gains ?? []) : (sum.sources ?? []);
-          const i = list.findIndex((g) => g.recordTime === r.recordTime && (g.sort ?? 0) === (r.sort ?? 0));
+          /*
+           * 右栏这一条记录是第几只。
+           *
+           * **取 `gains ∪ sources`，不能按 `isUp` 二选一**（与 core.js 的
+           * `portraitIndex()` 同一口径）。UP 角色在常驻池里也会出：
+           * `gains` 只装「当 UP 的那几轮」，那只常驻的在 `sources` 里，
+           * 只查 `gains` 会得到「查不到」并误报成两栏对不上。
+           * 断言要独立核对，但它独立的是**数据来源**（这里重新排一遍），
+           * 不是「另立一套口径」——口径只能有一份。
+           */
+          const merged = new Map();
+          for (const g of sum.gains ?? []) merged.set(`${g.recordTime}|${g.sort ?? 0}`, g);
+          for (const s of sum.sources ?? []) merged.set(`${s.recordTime}|${s.sort ?? 0}`, s);
+          const ordered = [...merged.values()]
+            .sort((a, b) => (a.recordTime ?? 0) - (b.recordTime ?? 0) || ((a.sort ?? 0) - (b.sort ?? 0)));
+          const i = ordered.findIndex((g) => g.recordTime === r.recordTime && (g.sort ?? 0) === (r.sort ?? 0));
           const expect = i < 0 ? null : (i === 0 ? '本体' : `影画${i}`);
           if (expect !== r.portrait) {
             mismatch += 1;

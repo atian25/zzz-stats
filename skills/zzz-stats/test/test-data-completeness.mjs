@@ -123,6 +123,62 @@ try {
     assert.equal(partialResult.fatal.length, 0);
     assert.equal(partialResult.report.title, null);
     passed += 4;
+
+    /*
+     * 「UP 角色后来又出在别的池」不能把构建挂掉。
+     *
+     * 真实踩过（真实账号数据，不是构造的）：'凯撒' 在独家频段当 UP 出了 1 次，
+     * 之后又在常驻频段出了 1 次 → `appearances = 2`、`portraits = 1`。
+     * 但 `gains` 只记「当 UP 的那几轮」、`sources` 只记「非 UP 角色的三种来源」，
+     * 于是编号表当时写的是 `isUp ? gains : sources`，UP 角色在常驻的那一行
+     * 查不到编号 → `portrait = null` → fatal 报「左栏「本体/影画N」与右栏对不上…编号查不到」。
+     *
+     * 判据是**报表自己算出来的编号**：左栏每一行必须有 `portrait`，
+     * 且该角色左栏见过的最高编号必须等于右栏的 `portraits`。
+     * 这里直接断言结果，不去断言实现怎么合并——实现换成别的写法也该过。
+     */
+    const crossPool = copy();
+    const permPool = crossPool['hist_pool_stat_1.json'].data.list[0];
+    /*
+     * 选「基线里只出现过 1 次的 UP 角色」（凯撒）当主体：注入后正好是
+     * 「UP 1 次 + 常驻 1 次 = 2 次获得」，与真实账号撞上这个问题时的形态一致。
+     * 不能随手拿列表里第一个 UP 金——那是蕾米埃尔，基线里本来就 3 次，
+     * 注入后是 4 次，断言「= 2」会先挂在自己的前提上。
+     */
+    const upAvatar = crossPool['hist_pool_stat_2.json'].data.list
+      .flatMap((p) => p.cur_records ?? [])
+      .find((r) => r.item_type === 'ItemType_Avatar' && r.is_up === true && r.name === '凯撒');
+    assert.ok(upAvatar, '基线里应当有凯撒的 UP 金记录');
+    permPool.cur_records = [...permPool.cur_records, {
+      ...upAvatar,
+      is_up: false,
+      up_tag: 'UP_TAG_NONE',
+      count: '12',
+      record_time: '1796000000',
+      sort: '1903250000000000001',
+    }];
+    const crossResult = buildReport({ files: crossPool, cfg, logWarn: () => {} });
+    assert.equal(crossResult.fatal.length, 0, `UP 角色又出在常驻池时构建不该失败：${crossResult.fatal.join('；')}`);
+    const marked = [];
+    for (const ch of cfg.channels) {
+      const d = crossResult.report.details[ch.id];
+      if (!d) continue;
+      for (const mode of ['all', 'merged']) {
+        for (const row of d[mode] ?? []) {
+          if (row.itemType !== 'ItemType_Avatar') continue;
+          assert.ok(row.portrait, `${ch.label}/${mode} ${row.name} 必须有「本体/影画N」编号`);
+          marked.push(row);
+        }
+      }
+    }
+    const crossChar = crossResult.report.charSummary.find((c) => c.itemId === upAvatar.item_id);
+    assert.equal(crossChar.appearances, 2, 'UP 一轮 + 常驻一只 = 2 次获得');
+    assert.equal(crossChar.portraits, 1, '第 1 只给 0 影，之后每只 +1 影');
+    const seenMax = Math.max(...marked.filter((r) => r.itemId === upAvatar.item_id)
+      .map((r) => (r.portrait === '本体' ? 0 : Number(String(r.portrait).replace('影画', '')))));
+    assert.equal(seenMax, crossChar.portraits, '左栏最高影画必须与右栏 portraits 一致');
+    passed += 4;
+
     console.log(`完整性回归：${passed} 场景通过`);
   }
 } finally {

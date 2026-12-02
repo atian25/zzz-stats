@@ -1380,6 +1380,27 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
    * **不要在左栏重新排序或重新计数**——两处各算一遍必然漂移，而且漂移的症状是
    * 「左栏说影画2、右栏说影画1」这种没人会主动去查的静默错误。
    *
+   * ## 必须取 `gains ∪ sources`，不能按 `isUp` 二选一（这里崩过一次，别再改回去）
+   *
+   * `gains` 只记「在 50/50 频道里当 UP 的那几轮」，`sources` 只记
+   * 「非 UP 角色的三种来源」。两者**各自都不覆盖一个角色的全部获得**：
+   *
+   *   - UP 角色在常驻池里也会出（实测真实账号'凯撒'：独家当 UP 出了 1 次、
+   *     之后常驻又出 1 次 → `appearances = 2`、`portraits = 1`）；
+   *   - 反过来非 UP 角色也不会进 `gains`，所以单看 `gains` 的 UP 角色永远只数到
+   *     UP 那几只，常驻那只没有坐标。
+   *
+   * 早先这里写成 `c.isUp ? c.gains : c.sources`，于是 UP 角色在常驻的那几行
+   * `portraitOf.of()` 查不到 → 左栏 `portrait = null` → 构建挂掉，报
+   * 「左栏「本体/影画N」与右栏对不上…编号查不到」。那不是误报，是编号表真的缺了行。
+   *
+   * 判据用集合而不是 `appearances` 对账：`gains` 与 `sources` 理论上不相交
+   * （UP 轮 vs 非 UP 来源），但同一 `(itemId, recordTime, sort)` 真同时出现时
+   * 也只会占一个编号——用 Map 按坐标去重，`size` 自然等于「不重复的获得次数」。
+   *
+   * 排序上两套列表各自已按 `recordTime` 升序、`sort` 兜底，**合并后必须重新排一次**：
+   * 直接拼数组会把常驻那几只全排在 UP 轮后面，编号与真实获得顺序对不上。
+   *
    * 这里只做一件事：把「(itemId, recordTime, sort) → 第几只」建成一张索引表，
    * 让左栏每一行按自己那条记录的坐标回贴编号。坐标必须**三个字段全带上**：
    * 同一角色在同一天拿到两只的情况 `recordTime` 会相同，只按时间匹配会把两只
@@ -1395,9 +1416,20 @@ export function computeReport({ files, cfg, icons, generatedAt } = {}) {
     const key = (itemId, recordTime, sort) => `${itemId}|${recordTime}|${sort}`;
     const idx = new Map();
     for (const c of charSummaryRows) {
-      // 右栏 UP 角色用 gains，非 UP 角色用 sources——两者都是「逐次获得」，排好序的
-      const list = c.isUp ? c.gains : c.sources;
-      list.forEach((g, i) => {
+      /*
+       * **两套列表都要并进来，不能按 isUp 二选一。**
+       * `gains` 是「当 UP 的那几轮」，`sources` 是「非 UP 角色的三种来源」，
+       * 一个角色可能同时拥有两者（UP 角色后来又在常驻出了）——
+       * 只取其中一个，另一边的行就会查不到编号。详见上方函数头注释。
+       *
+       * 按获得时间统一排序后再编号：第 1 只 = 本体，第 2 只 = 影画1。
+       * 两套列表各自内部有序，但拼起来不是全局有序，所以必须重新排。
+       */
+      const order = (a, b) => (a.recordTime ?? 0) - (b.recordTime ?? 0) || ((a.sort ?? 0) - (b.sort ?? 0));
+      const merged = new Map();
+      for (const g of c.gains ?? []) merged.set(key(c.itemId, g.recordTime, g.sort), g);
+      for (const s of c.sources ?? []) merged.set(key(c.itemId, s.recordTime, s.sort), s);
+      [...merged.values()].sort(order).forEach((g, i) => {
         idx.set(key(c.itemId, g.recordTime, g.sort), i);
       });
     }

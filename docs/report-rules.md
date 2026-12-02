@@ -1863,13 +1863,39 @@ const pct = Math.max(0, Math.min(1, row.pulls / divisor));
 
 #### 编号来源：共用右栏那一份，不另写一套
 
-构建期 `portraitIndex()` 直接拿 `charSummary()` 的 `gains`（UP 角色）/ `sources`（非 UP 角色）
-建一张 `(itemId, recordTime, sort) → 第几只` 的索引表，再回贴到每一行：
+构建期 `portraitIndex()` 直接拿 `charSummary()` 的 `gains` **∪** `sources` 建一张
+`(itemId, recordTime, sort) → 第几只` 的索引表，再回贴到每一行：
 
 - **三个字段都必须带**：同一角色同一天拿到两只时 `recordTime` 相同，
   只按时间匹配会把两只标成同一号（实测 `fixtures/multigold` 有多金同秒对）。
 - **不在前端重算**：`charts.js` 只读 `row.portrait`。重算必然与右栏漂移，
   而漂移的症状（左栏说影画2、右栏说影画1）没人会主动去查。
+
+#### 取 `gains ∪ sources`，不能按 `isUp` 二选一（这里崩过真实账号）
+
+早先写的是 `c.isUp ? c.gains : c.sources`。它错在两个列表**各自都不覆盖一个角色的全部获得**：
+
+- `gains` 只记「在 50/50 频道里当 UP 的那几轮」；
+- `sources` 只记「**非 UP 角色**的三种来源」（轮 losts / 轮 side / 常驻 golds）。
+
+于是 **UP 角色后来又出在常驻池**时，那只常驻的只在 `sources` 里，编号表里没有它的坐标 →
+左栏 `portrait = null` → 构建直接失败。真实账号撞上过一次（不是构造的）：
+
+```
+✖ 左栏「本体/影画N」与右栏对不上 1 行：独家频段/all 凯撒 编号查不到
+✖ 左栏最高影画编号与右栏 portraits 不一致 1 个角色：凯撒: 左栏最高影画0，右栏 portraits=1
+```
+
+**凯撒**在独家频段当 UP 出了 1 次，之后又在常驻出了 1 次 → `appearances = 2`、`portraits = 1`。
+两列表按 `(itemId, recordTime, sort)` 合并且去重后排序，编号才对得上。
+
+`build.mjs` 的第 ① 条断言**也必须用同一套合并口径**：它按 `isUp` 二选一时会得到「查不到」，
+把实现已经修好的情况误报成两栏不一致。断言要独立核对的是**数据来源**（这里重新排一遍），
+不是「另立一套口径」——口径只能有一份。
+
+回归用例：`test-data-completeness.mjs` 的「UP 角色又出在常驻池」一项，
+反向验证过——把 `core.js` 改回二选一，它会精确复现上面那两行 fatal。
+
 
 #### 为什么音擎 / 邦布没有这个标记
 
