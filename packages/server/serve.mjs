@@ -61,7 +61,7 @@ import { join, dirname, resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
 /* 采集层在 packages/sdk；报表渲染器留在 skill 的 scripts —— 两个出口，别混 */
-import { collectData } from '@atian25/zzz-stats-sdk';
+import { login, collect } from '@atian25/zzz-stats-sdk';
 import { buildReport } from '@atian25/zzz-stats-skill/report';
 
 // ---------------------------------------------------------------- 参数
@@ -153,6 +153,62 @@ const TTL_MS = Math.max(1, TTL_MIN) * 60 * 1000;
  * 他们各有各的二维码，互不干扰。
  */
 const RUNS = new Map();
+
+/*
+ * 「同一次浏览器会话」的登录态缓存。键是前端生成的 sessionId。
+ *
+ * 三条约束（改之前先读 `execute()` 顶上那段注释）：
+ *   1. 只按 sessionId 取，**不存在任何全局「最近一次登录」的槽位**——
+ *      有的话 B 点一下就能不扫码看到 A 的数据；
+ *   2. 过期/失效就整条丢弃，回退到扫码，不做无限重试；
+ *   3. 前台看不到 Cookie：这里只存 SDK 的 session 对象，`cookieHeader` 不外泄，
+ *      日志与 SSE 一律走 `redact()`。
+ */
+const SESSIONS = new Map();
+
+/** 登录态最多留多久。超过就当过期，宁可让用户重扫。 */
+const SESSION_TTL_MS = Math.max(1, TTL_MIN) * 60 * 1000;
+
+/** 同时保留多少个会话登录态，防止长期运行把内存吃满。 */
+const MAX_SESSIONS = 32;
+
+/**
+ * 取一个还能用的登录态。
+ *
+ * 过期的顺手删掉并 close —— 不清 cookie 等于让它躺在内存里等下次被误用。
+ */
+function takeSession(sessionId) {
+  if (!sessionId) return null;
+  const rec = SESSIONS.get(sessionId);
+  if (!rec) return null;
+  if (rec.expiresAt <= Date.now()) {
+    SESSIONS.delete(sessionId);
+    void rec.session.close?.().catch?.(() => {});
+    return null;
+  }
+  return rec.session;
+}
+
+function keepSession(sessionId, session) {
+  if (!sessionId) return;
+  const prev = SESSIONS.get(sessionId);
+  if (prev && prev.session !== session) void prev.session.close?.().catch?.(() => {});
+  SESSIONS.set(sessionId, { session, expiresAt: Date.now() + SESSION_TTL_MS });
+  // 超上限时淘汰最早到期的那条（Map 迭代顺序 = 插入顺序，够用且不引入额外依赖）
+  while (SESSIONS.size > MAX_SESSIONS) {
+    const [oldest] = SESSIONS.keys();
+    const rec = SESSIONS.get(oldest);
+    SESSIONS.delete(oldest);
+    void rec?.session.close?.().catch?.(() => {});
+  }
+}
+
+function dropSession(sessionId) {
+  if (!sessionId) return;
+  const rec = SESSIONS.get(sessionId);
+  SESSIONS.delete(sessionId);
+  void rec?.session.close?.().catch?.(() => {});
+}
 
 let runCounter = 0;
 
@@ -257,7 +313,7 @@ function cancelRun(run, reason) {
 }
 
 /** 新建一个 run 并开始执行。**不碰任何别的 run。** */
-function startRun() {
+function startRun(sessionId = null) {
   const run = {
     id: makeRunId(),
     seq: 0,
@@ -270,6 +326,13 @@ function startRun() {
     startedAt: Date.now(),
     uid: null,
     nickname: null,
+    /**
+     * 前端给的「这次浏览器会话」标识。
+     *
+     * 只用来在这**同一个标签页**内复用登录态；`null` 表示前端没给，
+     * 那就老老实实扫码（不回退到任何全局缓存）。
+     */
+    sessionId: typeof sessionId === 'string' && sessionId ? sessionId : null,
     /** 构建好的报表 HTML。**只在内存里**，不写盘。 */
     html: null,
     /** 报表里的账号信息，供 /report 的标题与实际核对。 */
@@ -290,6 +353,28 @@ function startRun() {
  * SDK 的 `onProgress` 只有 login/collect/done 三个，「已登录并查到角色」没有独立事件 ——
  * 但拿到 `collect` 那一刻登录**必然已经完成**（SDK 是顺序 await 的），
  * 所以在那时补一条，不靠解析日志文本。
+ *
+ * ## 复用登录态：同一次浏览器会话内不再扫码
+ *
+ * 用户原话：「不要重复扫码的情况下可以重新爬取最新的数据」。这里按
+ * **「同一次浏览器会话」**实现（用户明确选定的范围，不是「服务端全局缓存」）：
+ *
+ *   - 前端每次打开页面生成一个 `sessionId`，存在 **sessionStorage**（关标签页即失效），
+ *     之后所有 `/api/start` 都带上它；
+ *   - 服务端按 `sessionId` 存一份已登录的 session（含 Cookie），
+ *     **只在这一个 sessionId 上复用**，`RUNS` 之间仍然零共享；
+ *   - 换个浏览器 / 关掉标签页再开 = 新 sessionId = 重新扫码。
+ *
+ * 为什么不按账号或全局缓存：这个服务是多人同时用的，只要有一个全局
+ * 「最近一次登录」的槽位，B 打开页面点一下就能不扫码拉到 A 账号的数据。
+ * 那等于绕过了扫码这个授权动作。sessionId 是前端自己生成的随机串，
+ * 它表达的正是「这还是刚才那个人的那个标签页」。
+ *
+ * ## 失效与回退
+ *
+ * Cookie 会在服务端过期（`-100` → `SdkError.code === 'AUTH_EXPIRED'`）。
+ * 复用失败时**必须换一张新码让用户扫**，不能把「登录过期」显示成一个死错误：
+ * 丢弃这份 session，再完整走一次登录。用户只看到一次新的二维码。
  */
 async function execute(run) {
   const stage = (label, tone) => emit(run, 'stage', { label, tone, elapsed: Date.now() - run.startedAt });
@@ -300,16 +385,18 @@ async function execute(run) {
     emit(run, 'log', { text });
   };
 
-  try {
+  /**
+   * 扫码登录。**只在需要（首次 / 复用失效）时调用。**
+   *
+   * 抽成函数而不是在两处各写一遍：这两条路径必须一模一样
+   * （同样的二维码推送、同样的 TTL、同样的取消绑定），
+   * 复制一份迟早会在「回退那次忘了推二维码」这种地方漂移。
+   */
+  const loginWithQr = async () => {
     stage('申请二维码');
-    /*
-     * 只有这一处调 SDK。`transport` 固定 node：服务里不做浏览器降级，
-     * 失败就把真实错误给用户（页面上有、控制台里也有）。
-     */
     let qrDataUrl;
-    const result = await collectData({
+    return login({
       channel: 'node',
-      // 采集频道由 SDK 内置；CFG 只供下方报表渲染。
       log,
       signal: run.ac.signal,
       login: {
@@ -325,14 +412,74 @@ async function execute(run) {
           stage('二维码已生成，等待扫码');
         } else if (ev.stage === 'login' && ev.status === 'scanned') {
           stage('已扫码，等待确认');
-        } else if (ev.stage === 'collect' && ev.status === 'started') {
-          stage('已登录并查到角色', 'ok');
+        }
+      },
+    });
+  };
+
+  try {
+    /*
+     * 复用判断必须在「申请二维码」这个阶段之前完成：
+     * 能复用就不该先给用户看一张等着被扫的码。
+     */
+    const reusable = takeSession(run.sessionId);
+    const collectOpts = {
+      // 采集频道由 SDK 内置；CFG 只供下方报表渲染。
+      log,
+      signal: run.ac.signal,
+      onProgress: (ev) => {
+        if (ev.stage === 'collect' && ev.status === 'started') {
           stage('开始取数');
         } else if (ev.stage === 'done') {
           stage('采集完成', 'ok');
         }
       },
-    });
+    };
+
+    let result;
+    let session;
+    try {
+      if (reusable) {
+        /*
+         * 走复用：不申请二维码、不碰 login 阶段，直接把上一次的 session 交给 collect。
+         * 沿用同一个 run.ac.signal —— 用户点「重新开始」仍然能中止这一次。
+         */
+        session = reusable;
+        stage('复用本次会话的登录态', 'ok');
+        log('复用本次浏览器会话的登录态，跳过扫码');
+        stage('已登录并查到角色', 'ok');
+        result = await collect({ ...collectOpts, session });
+      } else {
+        session = await loginWithQr();
+        stage('已登录并查到角色', 'ok');
+        // 登录成功立刻留档：扫码这一步已经付过代价了，别让它白费
+        keepSession(run.sessionId, session);
+        result = await collect({ ...collectOpts, session });
+      }
+    } catch (e) {
+      /*
+       * 复用失败（最常见是 Cookie 过期：`AUTH_EXPIRED`，对应上游 -100）。
+       *
+       * 这里**只回退一次**：丢掉这份登录态，重新走一遍扫码。
+       * 不无限重试——如果新登录也失败，那是真失败，把错误交给外层。
+       *
+       * 判据是「这一次走的是复用」，不是「错误码等于 AUTH_EXPIRED」：
+       * 网络抖动导致的失败同样说明这份 session 不可靠，重扫一次最省事；
+       * 而刚扫完的码如果立刻失败，外层会把真实错误显示出来，不会死循环。
+       */
+      if (!reusable) throw e;
+      dropSession(run.sessionId);
+      log(`复用的登录态已失效（${e?.code ?? '错误'}），需要重新扫码`);
+      stage('登录态已过期，重新扫码', 'bad');
+
+      session = await loginWithQr();
+      stage('已登录并查到角色', 'ok');
+      keepSession(run.sessionId, session);
+      result = await collect({ ...collectOpts, session });
+    }
+
+    // collect 不关闭借入的 session；这里也不关 —— 它已经进 SESSIONS 供下次复用。
+    // 真正关闭发生在：过期、被替换、被丢弃、进程退出。
 
     run.uid = result.gameUid;
     run.nickname = result.nickname ?? null;
@@ -625,7 +772,13 @@ const server = createServer((req, res) => {
         }, { 'Retry-After': '20' });
       }
       reapRuns();
-      const run = startRun();
+      /*
+       * `sessionId` 从请求头取，不从 body —— 这一版前端用的是最简单的
+       * `fetch(..., { method: 'POST' })`，加 body 要连带改 CORS 预检那套。
+       * 它只是个「同一个标签页」的标签，不是鉴权凭证，见 `SESSIONS` 的注释。
+       */
+      const sessionId = req.headers['x-zzz-session'] ?? null;
+      const run = startRun(Array.isArray(sessionId) ? sessionId[0] : sessionId);
       return sendJson(res, 200, { runId: run.id });
     }
 

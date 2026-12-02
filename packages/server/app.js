@@ -11,8 +11,11 @@
  * 2. **一个 run 一份状态。** 所有请求都带自己的 runId：二维码、SSE 流、报表地址。
  *    前端不持有任何全局单例，也不假设「同时只有一个人在跑」。
  *
- * 3. **不写 localStorage / sessionStorage。** 刷新页面 = 重新开始；
- *    留下 runId 只会让下一次访问看起来像「接着别人的流程」。
+ * 3. **不写 localStorage。** 刷新页面 = 重新开始；留下 runId 只会让下一次访问
+ *    看起来像「接着别人的流程」。**唯一的例外是 sessionStorage 里的 `sessionId`**：
+ *    它不是 runId、不指向任何一次运行，只是「这还是同一个标签页」的标记，
+ *    服务端拿它决定要不要复用登录态（见 serve.mjs 的 `SESSIONS`）。
+ *    关掉标签页它就没了 —— 这是刻意的，换标签页/换浏览器就该重新扫码。
  *
  * ## 扫码之后要遮住二维码
  *
@@ -54,6 +57,41 @@
 
   /** 当前这次运行。没有任何持久化，刷新即丢。 */
   var cur = null;
+
+  /*
+   * 「同一个标签页」的标记，交给服务端决定要不要复用登录态。
+   *
+   * 用 **sessionStorage** 而不是 localStorage / cookie：
+   *   - localStorage 会跨标签页、跨重启保留 → 换个标签页就能不扫码看到上一个账号；
+   *   - cookie 会跟着请求自动发，且同样跨标签页；
+   *   - sessionStorage 的生命周期正好是「这个标签页」，关掉即失效。
+   *
+   * 存取失败（隐私模式 / 被禁用）时退回内存变量：**降级成「每次都可能要重扫」，
+   * 而不是降级成「复用别人的登录态」**——往安全那边倒。
+   */
+  var SESSION_KEY = 'zzz-session-id';
+  var memSessionId = null;
+
+  function getSessionId() {
+    if (memSessionId) return memSessionId;
+    var id = null;
+    try { id = window.sessionStorage.getItem(SESSION_KEY); } catch (e) { id = null; }
+    if (!id) {
+      id = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+      try { window.sessionStorage.setItem(SESSION_KEY, id); } catch (e) { /* 存不了就只在内存里 */ }
+    }
+    memSessionId = id;
+    return id;
+  }
+
+  /*
+   * 服务端说登录态不能用了（`-100` 且回退也没成功）。
+   * 换一个 sessionId，下一次点击就是干净的一次扫码，不会拿着废标记反复撞。
+   */
+  function resetSessionId() {
+    memSessionId = null;
+    try { window.sessionStorage.removeItem(SESSION_KEY); } catch (e) { /* 忽略 */ }
+  }
 
   function makeRun() {
     return {
@@ -119,6 +157,7 @@
 
   /** 遮罩文案。键是后端推的阶段名（见 serve.mjs 的 execute()）。 */
   var MASK_TEXT = {
+    '复用本次会话的登录态': '正在用本次会话的登录态取数…',
     '已登录并查到角色': '已扫码，正在取数…',
     '开始取数': '已扫码，正在取数…',
     '采集完成': '采集完成，正在构建报表…',
@@ -126,11 +165,22 @@
     '完成': '已完成，正在打开报表…'
   };
 
-  /** 扫码**之前**才会出现的阶段。除此之外一律当作「扫码之后」。 */
+  /**
+   * 扫码**之前**才会出现的阶段。除此之外一律当作「扫码之后」。
+   *
+   * `复用本次会话的登录态` 也算「扫码之后」：这一轮根本没有码要扫，
+   * 遮罩上写「正在取数」比让用户以为自己漏了什么要好。
+   */
   var PRESCAN_STAGES = ['申请二维码', '二维码已生成，等待扫码'];
 
   function setQrMasked(masked, label, spinning) {
     if (!qrWrap || !qrMask) return;
+    /*
+     * **没有二维码时不遮。** 复用登录态那一轮从头到尾都没有码（`qrBox` 一直 hidden），
+     * 此时盖遮罩会在空白处浮出一块「正在用登录态取数」的玻璃片，看着像加载失败。
+     * 判据用「码框是否可见」这个事实，不是「当前是哪个阶段」的猜测。
+     */
+    if (masked && qrBox.hidden) return;
     if (masked) {
       qrWrap.classList.add('masked');
       qrMask.hidden = false;
@@ -247,6 +297,12 @@
       r.finished = true;
       closeStream(r);
       runTitle.textContent = '失败';
+      /*
+       * 报错就换一个 sessionId：服务端已经把那份登录态丢掉了，
+       * 前端要是还拿着同一个标记，下一次点开始会再撞一次同样的坑。
+       * 换掉之后下次一定是干净的一次扫码。
+       */
+      resetSessionId();
       // 已经扫过码的话遮罩还在转圈，失败时要停下来（不再「处理中」）
       if (qrWrap.classList.contains('masked')) setQrMasked(true, '已扫码，处理失败', false);
       showError(d.message || '未知错误');
@@ -283,7 +339,11 @@
     startBtn.disabled = true;
     addLine('正在申请二维码……');
 
-    fetch('/api/start', { method: 'POST' })
+    fetch('/api/start', {
+      method: 'POST',
+      // 只用来让服务端判断「同一个标签页要不要跳过扫码」，不是鉴权凭证
+      headers: { 'x-zzz-session': getSessionId() }
+    })
       .then(function (res) {
         if (res.status === 503) {
           return res.json().then(function (j) {

@@ -259,6 +259,7 @@
 
 - 前端 serve 与 index.html/app.js/style.css 同目录；前端不内联进后端，也不混入 skill 的报表资源。
 - 每次 start 创建独立 run，QR、事件、进度与 HTML 按 runId 隔离；不能用全局 currentRun，不能启动新任务时取消其他用户。
+- **登录态复用只按 `sessionId`（浏览器标签页）走，绝不做全局缓存。** 服务里走 `login()` + `collect()` 两步而不是 `collectData()`——后者在 finally 里 `session.close()`，Cookie 用完即毁，第二次必然重扫。复用范围由用户定死：「同一次浏览器会话内」。前端用 `sessionStorage` 存 `sessionId`（关标签页即失效），经 `x-zzz-session` 头传；服务端 `SESSIONS` 按这个键存 session。**任何形式的「最近一次登录」槽位都不许加**：这个服务多人同时用，有了它 B 点一下就能不扫码看到 A 的数据。复用命中时不再申请二维码；复用失败（`AUTH_EXPIRED`／-100）丢弃登录态、**回退扫码一次**，不能把过期显示成死错误，也不能无限重试。
 - 按 run 读取的接口必须带 runId；缺失返回 400，不猜最新账号。并发上限满时返回 503，不踢掉旧 run。
 - 只用 `channel: 'node'`，服务里不降级；SMS、浏览器策略与落盘归档是 CLI 的事。
 - 采集与 HTML 只保存在 run 内存中，结束后按 TTL 释放，不写 output。files 的 13 个键外要补 result.meta 为 meta.json 再交给 buildReport。
