@@ -2,8 +2,45 @@
  "retcode": 0,
  "message": "OK",
  "data": {
-  "cur_ver": "3.3",
+  "cur_ver": "3.4",
   "list": [
+   {
+    "gacha_type": "GACHA_TYPE_WEAPON_UP",
+    "gacha_state": "GACHA_STATE_ENDED",
+    "start_ts": 0,
+    "end_ts": 0,
+    "sup_lock_show": false,
+    "left_start_ts": 0,
+    "left_end_ts": 0,
+    "version": "3.3",
+    "cur_item_list": [],
+    "cur_records": [
+     {
+      "item_id": "14156",
+      "name": "琳琅鎏心",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/53ed88dbe3d86ae89850c7f5109e5c5c.png",
+      "item_type": "ItemType_Weapon",
+      "rarity": "S",
+      "is_up": true,
+      "up_tag": "UP_TAG_NONE",
+      "count": "70",
+      "record_time": "1792548993",
+      "sort": "590"
+     },
+     {
+      "item_id": "14164",
+      "name": "涅槃初翎",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/0d2b02dc70f106aeb7b659803331cc93.png",
+      "item_type": "ItemType_Weapon",
+      "rarity": "S",
+      "is_up": true,
+      "up_tag": "UP_TAG_NONE",
+      "count": "14",
+      "record_time": "1792548880",
+      "sort": "520"
+     }
+    ]
+   },
    {
     "gacha_type": "GACHA_TYPE_WEAPON_UP",
     "gacha_state": "GACHA_STATE_ENDED",
@@ -18,7 +55,7 @@
      {
       "item_id": "14158",
       "name": "空羽复归之诗",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/0a06c2b3af6562c0fd91198f20120a11.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/95b92635057a1e7617932f1b955615f8.png",
       "item_type": "ItemType_Weapon",
       "rarity": "S",
       "is_up": true,
@@ -43,7 +80,7 @@
      {
       "item_id": "14118",
       "name": "嵌合编译器",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/15a128be97f0d8a1a16d5ddbfe8d0bd2.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/9dde01967c862273dbcf8cc9afb79b04.png",
       "item_type": "ItemType_Weapon",
       "rarity": "S",
       "is_up": false,
@@ -68,7 +105,7 @@
      {
       "item_id": "14143",
       "name": "云霓孤光",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/8ef0425e4e1efe2918ded32c54b53723.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/bcff9cdd463fbce028a37c65a9c40da4.png",
       "item_type": "ItemType_Weapon",
       "rarity": "S",
       "is_up": true,
@@ -93,7 +130,7 @@
      {
       "item_id": "14145",
       "name": "铸梦炉歌",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/177b3d2a547f3c95f68d82514198db95.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/edaddc41d125930a017895f769a99999.png",
       "item_type": "ItemType_Weapon",
       "rarity": "S",
       "is_up": true,
@@ -105,7 +142,7 @@
      {
       "item_id": "14114",
       "name": "拘缚者",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/63fa95fc651002fde0a8edc535eb915a.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/5937411955970cbdb55e4c717bf7fb8f.png",
       "item_type": "ItemType_Weapon",
       "rarity": "S",
       "is_up": false,
@@ -130,7 +167,7 @@
      {
       "item_id": "14146",
       "name": "机巧心种",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/6dc780446ee031410aab7548e8ad4059.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/1f47313bb0122efbf3cac323463fc058.png",
       "item_type": "ItemType_Weapon",
       "rarity": "S",
       "is_up": true,
@@ -155,7 +192,7 @@
      {
       "item_id": "14137",
       "name": "青溟笼舍",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/1ae82c91e2309d3eb123ab52f66af32e.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/6b24be4617c07aabd1aea33fa0c5a835.png",
       "item_type": "ItemType_Weapon",
       "rarity": "S",
       "is_up": true,
@@ -180,7 +217,7 @@
      {
       "item_id": "14109",
       "name": "霰落星殿",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/26dbdb3bf90052f3d94138062eb86fc5.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/d82ad7eb838add03e4d33967c1089b62.png",
       "item_type": "ItemType_Weapon",
       "rarity": "S",
       "is_up": true,
@@ -192,7 +229,7 @@
      {
       "item_id": "14110",
       "name": "燃狱齿轮",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/7e492e113ba6ae39725e6e9876bf55c4.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/36536eec9235183eb67a5cb40f7fcdb6.png",
       "item_type": "ItemType_Weapon",
       "rarity": "S",
       "is_up": false,

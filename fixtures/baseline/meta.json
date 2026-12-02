@@ -4,33 +4,33 @@
   "uid": "10000001",
   "region": "prod_gf_cn",
   "nickname": "绳匠A",
-  "fetched_at": "2026-11-20T12:15:56.742Z",
-  "versions": "1.0 → 3.3",
+  "fetched_at": "2026-12-02T06:48:47.810Z",
+  "versions": "1.0 → 3.4",
   "source": "https://act-api-takumi.mihoyo.com/event/nap_gacha_record/api/zzz",
   "channels": {
     "1": {
       "label": "常驻频段",
-      "pulls": 650,
-      "sCount": 9,
-      "golds": 9
+      "pulls": 680,
+      "sCount": 10,
+      "golds": 10
     },
     "2": {
       "label": "独家频段",
-      "pulls": 2372,
-      "sCount": 41,
-      "golds": 41
+      "pulls": 2612,
+      "sCount": 46,
+      "golds": 46
     },
     "3": {
       "label": "音擎频段",
-      "pulls": 590,
-      "sCount": 11,
-      "golds": 11
+      "pulls": 620,
+      "sCount": 12,
+      "golds": 12
     },
     "5": {
       "label": "邦布频段",
-      "pulls": 1661,
-      "sCount": 34,
-      "golds": 34
+      "pulls": 1731,
+      "sCount": 35,
+      "golds": 35
     },
     "102": {
       "label": "独家重映",
@@ -45,8 +45,8 @@
       "golds": 0
     }
   },
-  "total_gacha_count": 3714,
-  "total_s_count": 62,
+  "total_gacha_count": 4014,
+  "total_s_count": 69,
   "total_counts_exclude_bangboo": true,
   "synthetic": true
 }

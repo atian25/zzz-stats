@@ -2,7 +2,7 @@
  "retcode": 0,
  "message": "OK",
  "data": {
-  "cur_ver": "3.3",
+  "cur_ver": "3.4",
   "list": [
    {
     "gacha_type": "GACHA_TYPE_PERMANENT",
@@ -18,7 +18,7 @@
      {
       "item_id": "14121",
       "name": "啜泣摇篮",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/344b06003c40f533430d260964f371cd.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/eac7e2384c53d3cc5ca959f72ca62c40.png",
       "item_type": "ItemType_Weapon",
       "rarity": "S",
       "is_up": false,
@@ -93,7 +93,7 @@
      {
       "item_id": "14121",
       "name": "啜泣摇篮",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/344b06003c40f533430d260964f371cd.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/eac7e2384c53d3cc5ca959f72ca62c40.png",
       "item_type": "ItemType_Weapon",
       "rarity": "S",
       "is_up": false,
@@ -168,7 +168,7 @@
      {
       "item_id": "14118",
       "name": "嵌合编译器",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/15a128be97f0d8a1a16d5ddbfe8d0bd2.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/9dde01967c862273dbcf8cc9afb79b04.png",
       "item_type": "ItemType_Weapon",
       "rarity": "S",
       "is_up": false,
@@ -193,7 +193,7 @@
      {
       "item_id": "14118",
       "name": "嵌合编译器",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/15a128be97f0d8a1a16d5ddbfe8d0bd2.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/9dde01967c862273dbcf8cc9afb79b04.png",
       "item_type": "ItemType_Weapon",
       "rarity": "S",
       "is_up": false,

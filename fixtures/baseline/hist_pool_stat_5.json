@@ -2,8 +2,69 @@
  "retcode": 0,
  "message": "OK",
  "data": {
-  "cur_ver": "3.3",
+  "cur_ver": "3.4",
   "list": [
+   {
+    "gacha_type": "GACHA_TYPE_BANGBOO",
+    "gacha_state": "GACHA_STATE_ENDED",
+    "start_ts": 0,
+    "end_ts": 0,
+    "sup_lock_show": false,
+    "left_start_ts": 0,
+    "left_end_ts": 0,
+    "version": "3.3",
+    "cur_item_list": [],
+    "cur_records": [
+     {
+      "item_id": "54022",
+      "name": "超极杰克",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/7562286687c440248d2413f7aef6548c.png",
+      "item_type": "ItemType_Bangboo",
+      "rarity": "S",
+      "is_up": true,
+      "up_tag": "UP_TAG_NONE",
+      "count": "69",
+      "record_time": "1792648081",
+      "sort": "1653"
+     },
+     {
+      "item_id": "54022",
+      "name": "超极杰克",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/7562286687c440248d2413f7aef6548c.png",
+      "item_type": "ItemType_Bangboo",
+      "rarity": "S",
+      "is_up": true,
+      "up_tag": "UP_TAG_NONE",
+      "count": "69",
+      "record_time": "1792648003",
+      "sort": "1584"
+     },
+     {
+      "item_id": "54022",
+      "name": "超极杰克",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/7562286687c440248d2413f7aef6548c.png",
+      "item_type": "ItemType_Bangboo",
+      "rarity": "S",
+      "is_up": true,
+      "up_tag": "UP_TAG_NONE",
+      "count": "53",
+      "record_time": "1792647938",
+      "sort": "1515"
+     },
+     {
+      "item_id": "54022",
+      "name": "超极杰克",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/7562286687c440248d2413f7aef6548c.png",
+      "item_type": "ItemType_Bangboo",
+      "rarity": "S",
+      "is_up": true,
+      "up_tag": "UP_TAG_NONE",
+      "count": "35",
+      "record_time": "1792647903",
+      "sort": "1462"
+     }
+    ]
+   },
    {
     "gacha_type": "GACHA_TYPE_BANGBOO",
     "gacha_state": "GACHA_STATE_ENDED",
@@ -18,7 +79,7 @@
      {
       "item_id": "54023",
       "name": "艾瑞儿",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/df9dc166ffffc8301ac3429016319f1f.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/8e222051f05467d2af97d006f6088416.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -30,7 +91,7 @@
      {
       "item_id": "54023",
       "name": "艾瑞儿",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/df9dc166ffffc8301ac3429016319f1f.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/8e222051f05467d2af97d006f6088416.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -42,7 +103,7 @@
      {
       "item_id": "54023",
       "name": "艾瑞儿",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/df9dc166ffffc8301ac3429016319f1f.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/8e222051f05467d2af97d006f6088416.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -54,7 +115,7 @@
      {
       "item_id": "54023",
       "name": "艾瑞儿",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/df9dc166ffffc8301ac3429016319f1f.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/8e222051f05467d2af97d006f6088416.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -66,7 +127,7 @@
      {
       "item_id": "54023",
       "name": "艾瑞儿",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/df9dc166ffffc8301ac3429016319f1f.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/8e222051f05467d2af97d006f6088416.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -78,7 +139,7 @@
      {
       "item_id": "54023",
       "name": "艾瑞儿",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/df9dc166ffffc8301ac3429016319f1f.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/8e222051f05467d2af97d006f6088416.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -103,7 +164,7 @@
      {
       "item_id": "54022",
       "name": "超极杰克",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/3c6fc8d5b1b5dfd9f9c714604dce3389.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/7562286687c440248d2413f7aef6548c.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -128,7 +189,7 @@
      {
       "item_id": "54010",
       "name": "阿饭",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/38a922a1c07622963654f53da234e15f.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/6aea8cbe7f5f888b26748ed86310a2f0.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -140,7 +201,7 @@
      {
       "item_id": "54010",
       "name": "阿饭",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/38a922a1c07622963654f53da234e15f.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/6aea8cbe7f5f888b26748ed86310a2f0.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -152,7 +213,7 @@
      {
       "item_id": "54010",
       "name": "阿饭",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/38a922a1c07622963654f53da234e15f.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/6aea8cbe7f5f888b26748ed86310a2f0.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -164,7 +225,7 @@
      {
       "item_id": "54010",
       "name": "阿饭",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/38a922a1c07622963654f53da234e15f.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/6aea8cbe7f5f888b26748ed86310a2f0.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -189,7 +250,7 @@
      {
       "item_id": "54015",
       "name": "咔嚓仔",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/7eafb28d0f66f68fc7f2ae0b9fb0cb7a.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/1bdd0ad458dd6030653331ffacd375b7.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -201,7 +262,7 @@
      {
       "item_id": "54015",
       "name": "咔嚓仔",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/7eafb28d0f66f68fc7f2ae0b9fb0cb7a.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/1bdd0ad458dd6030653331ffacd375b7.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -213,7 +274,7 @@
      {
       "item_id": "54015",
       "name": "咔嚓仔",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/7eafb28d0f66f68fc7f2ae0b9fb0cb7a.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/1bdd0ad458dd6030653331ffacd375b7.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -225,7 +286,7 @@
      {
       "item_id": "54021",
       "name": "芽芽",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/b890b313dd95c0b2b8dade2a5cd39501.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/dcd352b895c7d8d83197ba88b89c5905.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -250,7 +311,7 @@
      {
       "item_id": "54015",
       "name": "咔嚓仔",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/7eafb28d0f66f68fc7f2ae0b9fb0cb7a.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/1bdd0ad458dd6030653331ffacd375b7.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -275,7 +336,7 @@
      {
       "item_id": "54018",
       "name": "艾丝弥小姐",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/378b0850adb26bd6e74a37c2f067eb66.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/2d0c19b70243aa7044300898ce6d6d8c.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -287,7 +348,7 @@
      {
       "item_id": "54018",
       "name": "艾丝弥小姐",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/378b0850adb26bd6e74a37c2f067eb66.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/2d0c19b70243aa7044300898ce6d6d8c.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -312,7 +373,7 @@
      {
       "item_id": "54018",
       "name": "艾丝弥小姐",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/378b0850adb26bd6e74a37c2f067eb66.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/2d0c19b70243aa7044300898ce6d6d8c.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -324,7 +385,7 @@
      {
       "item_id": "54018",
       "name": "艾丝弥小姐",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/378b0850adb26bd6e74a37c2f067eb66.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/2d0c19b70243aa7044300898ce6d6d8c.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -336,7 +397,7 @@
      {
       "item_id": "54018",
       "name": "艾丝弥小姐",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/378b0850adb26bd6e74a37c2f067eb66.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/2d0c19b70243aa7044300898ce6d6d8c.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -361,7 +422,7 @@
      {
       "item_id": "54017",
       "name": "狮耶",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/17bdb82961a5cbbb027d7c79cc0be27f.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/8eff3c4669ca92b89b2fb7653223c978.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -386,7 +447,7 @@
      {
       "item_id": "54016",
       "name": "罗宾",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/37f8894e41c737f2d71a8a5508075ff0.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/8e2a251a33b0b02b275c194450be00b2.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -411,7 +472,7 @@
      {
       "item_id": "54006",
       "name": "飚速布",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/ab79c6df356540ff6f2f2e3235e0cefd.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/cbce42e770c47a769f41b84c7be58942.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -423,7 +484,7 @@
      {
       "item_id": "54015",
       "name": "咔嚓仔",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/7eafb28d0f66f68fc7f2ae0b9fb0cb7a.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/1bdd0ad458dd6030653331ffacd375b7.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -448,7 +509,7 @@
      {
       "item_id": "54008",
       "name": "插头布",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/b451cc5a5973df9d13a8e8308ff2d07b.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/93404b2efa9a23b12a05fb92cac369c0.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -473,7 +534,7 @@
      {
       "item_id": "54011",
       "name": "赤红莫库斯",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/3b617965ea09808963cbc9b1e3a3624f.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/8502002740fa388c7e261d445f8cb88f.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -498,7 +559,7 @@
      {
       "item_id": "54012",
       "name": "阿崔巡查",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/ffb718668e4060b30ff94288acac2c5a.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/852148e9f031d430fe95ec4a10d2f13b.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -523,7 +584,7 @@
      {
       "item_id": "54009",
       "name": "共鸣布",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/97c05a66e281e5553baf0ff2bbf6c316.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/e4cb510c2e067418569d03cbae06f664.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
@@ -535,7 +596,7 @@
      {
       "item_id": "54013",
       "name": "左轮布",
-      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/dd75b8b83c7636d13c8f283472db0041.png",
+      "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u6c4ne/37e93a5bb6f161ca92df0a54e723feda.png",
       "item_type": "ItemType_Bangboo",
       "rarity": "S",
       "is_up": true,
