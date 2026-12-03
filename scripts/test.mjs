@@ -24,6 +24,7 @@ const unit = [
   'skills/zzz-stats/test/test-core-pure.mjs',
   'skills/zzz-stats/test/test-render-contract.mjs',
   'skills/zzz-stats/test/test-data-completeness.mjs',
+  'skills/zzz-stats/test/test-icon-modes.mjs',
   'packages/server/test/test-sdk-integration.mjs',
   'packages/server/test/test-privacy.mjs',
   'scripts/test-preview-privacy.mjs',
