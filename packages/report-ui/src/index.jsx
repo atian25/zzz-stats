@@ -13,8 +13,9 @@ export { buildCharTip, buildRowTip, tipLines } from './logic.js';
  * Render an already-computed report. No data aggregation, host DOM mutation or global state.
  * initialPrivacy: 0 (visible), 1 (UID masked), 2 (nickname and UID masked).
  * onTitleChange receives the suggested host page title; the host decides whether to use it.
+ * actions renders extra low-frequency controls at the right end of the title row.
  */
-export function ZzzReport({ report, initialPrivacy = 0, onPrivacyChange, onTitleChange }) {
+export function ZzzReport({ report, initialPrivacy = 0, onPrivacyChange, onTitleChange, actions }) {
   const [privacy,setPrivacy] = useState(()=>[0,1,2].includes(initialPrivacy) ? initialPrivacy : 0);
   useEffect(()=>{onPrivacyChange?.(privacy);},[privacy,onPrivacyChange]);
   const [chartChannel,setChartChannel] = useState(report.charts[0]?.channelId ?? null);
@@ -45,7 +46,7 @@ export function ZzzReport({ report, initialPrivacy = 0, onPrivacyChange, onTitle
   const style={'--accent':color.accent,'--good':color.good.top,'--bad':color.bad.top,'--extreme':color.extreme.top,'--loss-stamp':color.lossStamp,'--detail-good':color.detailGood,'--detail-bad':color.detailBad};
   return <div className="zzz-report" style={style} data-testid="zzz-report" data-schema={report.schema}>
     <div className={`screen${collapsed ? ' chart-collapsed' : ''}`}>
-      <Header report={report} privacy={privacy} onPrivacy={()=>setPrivacy(current=>(current+1)%3)} tooltip={tip}/>
+      <Header report={report} privacy={privacy} onPrivacy={()=>setPrivacy(current=>(current+1)%3)} tooltip={tip} actions={actions}/>
       <Kpi items={report.kpi}/><Tags report={report} onHover={setHoverTag} activeTag={hoverTag} tooltip={tip}/>
       <MainChart report={report} channelId={chartChannel} onChannel={setChartChannel} majors={chartMajors} onMajor={toggle(setChartMajors)} collapsed={collapsed} onCollapse={()=>setCollapsed(v=>!v)} hoverTag={hoverTag} tooltip={tip}/>
     </div>

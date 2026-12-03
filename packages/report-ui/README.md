@@ -29,6 +29,8 @@ function App() { return <ZzzStatsApp adapter={adapter} />; }
 
 `ZzzStatsApp` 组合 `LoginPanel`、`CollectionStatus` 和 `ZzzReport`。首页不自动申请二维码；点击后启动，扫码遮罩、有效期、重连、进度、错误重试与完成后的报表都在同一个 React UI 中。默认完成后内联报表，不强制跳转或改宿主路由。
 
+完成后「重新采集」是低频操作，作为 `ZzzReport` 的 `actions` 插槽渲染在标题行右端（幽灵小按钮），不单独占一行；宿主也可以传自己的按钮。
+
 其他宿主实现一个 adapter 即可，不必使用 HTTP：
 
 - `start({ signal }) → Promise<{ runId }>`

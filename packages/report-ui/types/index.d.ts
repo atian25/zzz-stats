@@ -16,6 +16,8 @@ export interface ZzzReportProps {
   initialPrivacy?: 0 | 1 | 2;
   onPrivacyChange?: (privacy: 0 | 1 | 2) => void;
   onTitleChange?: (title: string) => void;
+  /** Extra low-frequency controls rendered at the right end of the title row. */
+  actions?: ReactNode;
 }
 export function ZzzReport(props: ZzzReportProps): ReactNode;
 export interface LoginEvent { type: string; data: { seq?: number; [key: string]: any } }

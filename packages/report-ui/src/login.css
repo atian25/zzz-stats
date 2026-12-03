@@ -49,7 +49,12 @@
 .zzz-login-events li[data-tone="error"], .zzz-login-events li[data-tone="warn"] { color: var(--zzz-login-error); }
 .zzz-login-elapsed { flex-shrink: 0; font-size: 12px; font-family: ui-monospace, monospace; padding-top: 2px; }
 .zzz-login-connection { font-size: 13px; }
-.zzz-login-report-actions { display: flex; justify-content: flex-end; padding: 12px 20px; }
+
+/*
+ * 宿主自绘报表时，我们注入不进它的标题行，只能在顶部给一条极窄的操作带。
+ * 保留 12px 内边距即可，不要再放大成「一整行主按钮」。
+ */
+.zzz-login-custom-actions { display: flex; justify-content: flex-end; padding: 4px 0 0; }
 @keyframes zzz-login-spin { to { transform: rotate(360deg); } }
 @media (max-width: 480px) {
   .zzz-login-panel, .zzz-login-progress { padding-inline: 16px; }

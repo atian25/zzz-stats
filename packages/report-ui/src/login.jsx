@@ -224,9 +224,16 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport }) {
   }
 
   const countdown = state.qr?.expiresAt ? Math.max(0, Math.ceil((state.qr.expiresAt - Date.now()) / 1000)) : null;
+  /*
+   * 重新采集是低频操作：交给 ZzzReport 的 actions 插槽，落在标题行右端，
+   * 与「仓库链接」同级。早先它单独占一整行，看起来像页面主操作，喧宾夺主。
+   * 宿主自绘报表（renderReport）时仍由这里保留这个按钮，否则换渲染器就丢了入口。
+   */
+  const recollect = <button className="head-action" data-testid="recollect" type="button" onClick={begin}>重新采集</button>;
   if (state.report) return <div className="zzz-login zzz-login-app" data-testid="zzz-stats-app">
-    <div className="zzz-login-report-actions"><button className="zzz-login-button" type="button" onClick={begin}>重新采集</button></div>
-    {renderReport ? renderReport(state.report, { runId: state.runId }) : <ZzzReport key={state.runId} report={state.report}/>}
+    {renderReport
+      ? <div className="zzz-login-custom-report"><div className="zzz-login-custom-actions">{recollect}</div>{renderReport(state.report, { runId: state.runId })}</div>
+      : <ZzzReport key={state.runId} report={state.report} actions={recollect}/>}
   </div>;
   return <div className="zzz-login zzz-login-app" data-testid="zzz-stats-app">
     <LoginPanel {...{ qr: state.qr, countdown, masked: state.masked, status: state.status, busy: state.busy, error: state.error, started: state.started }} onStart={begin} onReissue={active.current?.starting ? undefined : begin} onRestart={active.current?.starting ? undefined : begin}/>
