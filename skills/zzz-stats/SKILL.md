@@ -145,6 +145,8 @@ node "$SKILL_DIR/scripts/build-report.mjs" --cwd "$WORK_DIR" \
 
 如果构建提示缺图，可运行 `node "$SKILL_DIR/scripts/sync-icons.mjs" --cwd "$WORK_DIR" --data "output/<账号名>/data"`；该步骤需要 Pillow，图标缓存写入 skill 资源目录。目录不可写或下载失败时说明限制，不替换用户数据。
 
+角色属性（属性 / 特性 / 阵营 / 稀有度）与专武映射不在抽卡数据里，需要时用 `node "$SKILL_DIR/scripts/fetch-wiki-meta.mjs" --cwd "$WORK_DIR" --data "output/<账号名>/data" --out wiki-meta.json` 从米游社 wiki 现抓。该脚本只联网、不写 skill 目录；wiki 不含游戏内 `item_id`，所以用名字与数据集 join，对不上的会列在 `unmatched` 里（不猜）。三点限制要说清：一是**虚狩没有可靠字段**（wiki 词条正文需登录态，`summary` 关键词只能零星命中），不要把它当权威数据交付；二是 wiki 给的是立绘大图，不是抽卡接口那种方形头像，不能直接替换图标缓存；三是两边译名可能不一致（如「星韵流彩」与「星韵流转」），这类只能人工确认。
+
 交付时提供可点击的 HTML 文件链接或宿主文件卡片，给出简短指标汇总，并说明它是**可交互报表**，不是截图。
 
 ### 产物里有哪些交互

@@ -911,8 +911,14 @@
 
 .zzz-report .detail-list { order: 2; }
 
+/*
+ * 注意：**不要**给 `.detail-chars-title` 加 order。
+ *
+ * 它在 `.detail-chars-head` 这个 flex 组里，与筛选组是兄弟。窄屏给标题写
+ * `order: 3` 会让它排到默认 order 0 的筛选组后面，读成「代理人 专武 UP 池汇总」。
+ * 真正需要排序的网格项是整块 `.detail-chars-head`，见本文件末尾那条规则。
+ */
 .zzz-report .detail-chars-title {
-    order: 3;
     padding: 9px 0 8px 14px;
     margin-top: 20px;
     border-top: 1px solid #2c2c35;

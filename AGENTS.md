@@ -160,6 +160,7 @@
 - 改了 `config/report.json` 或 `assets/report/icons/` → **不用再跑任何清单脚本**（那两份静态副本
   已随粘贴面板一起删除，见下），重跑构建即可：配色与文案在构建期注入，图标在构建期编码内嵌。
 - **「改配置就生效」是硬约定**：不要在 CSS / JS 里另写一份硬编码色值。
+
 - **算法分层：采集进 `packages/sdk/`，报表留 `skills/zzz-stats/scripts/`。**
   判据是「**它依赖 skill 资源吗**」，不是「名字里有没有 lib」：
   - **`packages/sdk/`（只放采集）**：`collect.mjs`（采集编排）、`login-node.mjs`、
@@ -294,9 +295,49 @@
 - 默认 host 为 0.0.0.0，局域网可访问；本机使用应显式传 127.0.0.1。runId 是定位符，不是成熟的访问鉴权，不把本地开发服务当公网安全产品。
 - 首页不自动申请二维码，也不接最近一次运行；点开始才创建本次 run。二维码生成与倒计时使用 SDK progress 的 TTL，不自行补硬编码兜底。
 - 扫码后的阶段给 QR 盖遮罩，藏掉换码按钮与倒计时；失败后停止转圈。判断按实际阶段白名单，不靠计时器猜。
-- 保留 `[hidden] { display: none !important; }`；验收测 computed display 与真实尺寸，不只测 hidden 属性。
 - 首页图高按视口减非图预算计算，保留可读下限与上限。改 padding 时重新量预算，检查媒体查询顺序和跨断点单调性；极矮窗口可以滚动，不为塞首屏裁掉说明。
 - 先跑 `node packages/server/test/test-sdk-integration.mjs`；涉及交互/样式再独立浏览器验收两人隔离、QR 遮罩与笔记本/窄屏布局。验证另用独立端口，不重启用户当前服务。
+- 任何改动后跑 §8 回归基线与 §9.3 验收，确认控制台数字与截图。
+
+### 米游社 wiki 元数据（`scripts/fetch-wiki-meta.mjs`）
+
+抽卡接口只给 `item_id` / `name` / `icon` / `rarity`，**没有属性、没有专武、没有阵营**。
+这些静态元数据从米游社 wiki 现抓，脚本是 `skills/zzz-stats/scripts/fetch-wiki-meta.mjs`，
+回归用例 `test/test-fetch-wiki-meta.mjs`（21 项，其中端到端那段需联网，无网时明确跳过而不是假通过）。
+
+接口（2026-12 实测，改之前先复查）：
+
+- 频道树 `https://api-static.mihoyo.com/common/blackboard/zzz_wiki/v1/getChannelTree?app_sn=zzz_wiki`
+- 频道内容 `.../v1/home/content/list?app_sn=zzz_wiki&channel_id=<id>`
+
+六条硬结论，每条都踩过：
+
+1. **路径里的 `zzz_wiki` 和 query 里的 `app_sn=zzz_wiki` 缺一不可。**
+   只给 query、路径换成别的 sign 会 404；只给路径、漏掉 query 返回 `retcode:-2002 应用不存在`。
+   两个都别「优化」掉。
+2. **同名频道在树里有两份，内容完全不同。** 「快捷导航」(64) 下的代理人/音擎/邦布是精选入口，
+   条目数是 **0**；「游戏图鉴」(2) 下的才是完整列表（43/45/44 → 67/105/43 条）。
+   所以脚本**按条目数择优**（`pickBestChannels`），不是「取第一个」。
+   第一版写的就是取第一个，结果抓到 0 条却照样退出 0 —— 静默空产物，最难发现的那种。
+3. **`summary` 是 SEO 关键词堆砌，不是结构化字段，绝不能当成数据源。**
+   「玉壶青冰」的 summary 里排第一的是「莱卡恩培养」，但它的主人是**青衣**。
+   专武映射走「音擎 filter 的『特性』与角色『特性』一致 + 名字子串匹配」交叉，
+   例子里的 `奥菲丝·马格努森&「鬼火」` 在 wiki 写作「鬼火」，靠子串兜底才连上。
+4. **wiki 不提供游戏内 `item_id`。** 条目只有 `content_id`（wiki 自己的编号，
+   与 `entry_page_id` 也不是一套）。所以属性→图标只能靠**名字**join：
+   `--data <数据集>` 会输出 `joined`（item_id → 属性/专武）与 `unmatched`。
+   `unmatched` **不猜**，直接列出来。名字两边确实会不一致——
+   抽卡接口叫「星韵流彩」，wiki 叫「星韵流转」，这类只能人工确认。
+5. **虚狩没有可靠字段。** wiki 有专门词条，但正文走登录态接口
+   （`/v1/content/info` 匿名调用回 `-2010 内容不存在`），`home/content/list` 也不给。
+   `summary` 关键词只能零星命中（实测只捞到星见雅，仪玄/叶瞬光/蕾米埃尔都漏）。
+   **不要把这个标记当权威数据交付**，`voidHunter` 只作提示。
+6. **wiki 的 `icon` 是竖版立绘**（实测 513×732），不是抽卡接口那种方形头像
+   （`role_square_avatar_<id>.png`，152×186）。所以它**不能**直接进 `assets/report/icons/`
+   ——那套是裁成 64px 的正方/圆形图，直接塞会变形。补图仍然只走 `sync-icons.mjs`。
+
+`icon` 的 URL 模板 `role_square_avatar_<id>.png` 只对**已存在的角色**有效，猜 id 无效
+（实测 1671/1672/1701 都是 404），所以别想着「按 id 区间批量刷图」。
 
 ## 改完必须回填文档与模板
 
