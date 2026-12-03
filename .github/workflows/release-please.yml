@@ -24,9 +24,12 @@ jobs:
     needs: regression
     runs-on: ubuntu-latest
     outputs:
-      released: ${{ steps.release.outputs['packages/sdk--release_created'] }}
-      tag: ${{ steps.release.outputs['packages/sdk--tag_name'] }}
-      version: ${{ steps.release.outputs['packages/sdk--version'] }}
+      sdk-released: ${{ steps.release.outputs['packages/sdk--release_created'] }}
+      sdk-tag: ${{ steps.release.outputs['packages/sdk--tag_name'] }}
+      sdk-version: ${{ steps.release.outputs['packages/sdk--version'] }}
+      report-released: ${{ steps.release.outputs['packages/report-ui--release_created'] }}
+      report-tag: ${{ steps.release.outputs['packages/report-ui--tag_name'] }}
+      report-version: ${{ steps.release.outputs['packages/report-ui--version'] }}
     steps:
       - uses: googleapis/release-please-action@v5
         id: release
@@ -36,12 +39,12 @@ jobs:
 
   publish-sdk:
     needs: release-please
-    if: needs.release-please.outputs.released == 'true'
+    if: needs.release-please.outputs.sdk-released == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.release-please.outputs.tag }}
+          ref: ${{ needs.release-please.outputs.sdk-tag }}
 
       - uses: pnpm/action-setup@v6
         with:
@@ -63,7 +66,7 @@ jobs:
 
       - name: 确认版本与 tag 一致
         run: |
-          TAG_VERSION="${{ needs.release-please.outputs.version }}"
+          TAG_VERSION="${{ needs.release-please.outputs.sdk-version }}"
           PKG_VERSION="$(node -p "require('./packages/sdk/package.json').version")"
           echo "tag=$TAG_VERSION pkg=$PKG_VERSION"
           test "$TAG_VERSION" = "$PKG_VERSION"
@@ -72,4 +75,47 @@ jobs:
       # publishConfig 已指定 registry=npmjs.org 与 access=public。
       - name: 发布到 npm
         working-directory: packages/sdk
+        run: npm publish --provenance --access public
+
+  publish-report:
+    needs: release-please
+    if: needs.release-please.outputs.report-released == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.report-tag }}
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.3.4
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+
+      - run: pnpm install --frozen-lockfile
+
+      # prepack 会重新构建 dist；这一步确认产物真的能用，而不是只看构建退出码。
+      - name: 报表包契约回归
+        run: |
+          node packages/report-ui/test/core.mjs
+          node packages/report-ui/test/http-adapter.mjs
+          node packages/server/test/test-privacy.mjs
+
+      - name: 确认版本与 tag 一致
+        run: |
+          TAG_VERSION="${{ needs.release-please.outputs.report-version }}"
+          PKG_VERSION="$(node -p "require('./packages/report-ui/package.json').version")"
+          echo "tag=$TAG_VERSION pkg=$PKG_VERSION"
+          test "$TAG_VERSION" = "$PKG_VERSION"
+
+      - name: 预演打包内容
+        working-directory: packages/report-ui
+        run: npm pack --dry-run
+
+      - name: 发布到 npm
+        working-directory: packages/report-ui
         run: npm publish --provenance --access public

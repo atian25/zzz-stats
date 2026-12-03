@@ -24,6 +24,12 @@ import { computeReport, validateReport } from '../core/index.mjs';
 const ASSETS_DIR = fileURLToPath(new URL('../assets/', import.meta.url));
 
 /**
+ * 包内图标的根目录。图标是随包发布的静态资产，与任何一次采集无关，
+ * 所以 HTTP 宿主可以在启动时把整个目录建成「hash → 路径」的索引，不必按 run 存一张表。
+ */
+export const ICONS_DIR = fileURLToPath(new URL('../assets/report/icons/', import.meta.url));
+
+/**
  * @param {{files: Record<string, unknown>|Map<string, unknown>, cfg?: object,
  *   iconUrls?: (hash: string) => string,
  *   logWarn?: (message: string) => void}} args

@@ -56,13 +56,14 @@
  */
 
 import { createServer } from 'node:http';
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname, resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
+import { createHash } from 'node:crypto';
 /* 采集层在 packages/sdk；报表渲染器留在 skill 的 scripts —— 两个出口，别混 */
 import { login, collect } from '@atian25/zzz-stats-sdk';
-import { buildReport, buildLoginPage, prepareReport } from '@atian25/zzz-stats-report/node';
+import { buildReport, buildLoginPage, prepareReport, ICONS_DIR } from '@atian25/zzz-stats-report/node';
 
 // ---------------------------------------------------------------- 参数
 
@@ -106,6 +107,29 @@ const readCfg = () => JSON.parse(readFileSync(CFG_PATH, 'utf8'));
  * 用相对路径，宿主挂在反代子路径下也不用改；缓存靠 immutable（字节由 hash 决定）。
  */
 const iconUrl = (hash) => `/api/icons/${hash}.png`;
+
+/**
+ * 图标索引：启动时扫一次包内图标目录，建 `sha1/16 → 绝对路径`。
+ *
+ * 图标是随包发布的**静态资产**，和哪一次采集无关，所以不挂在 run 上——
+ * 挂在 run 上会出现「run 被 TTL 回收了，之前渲染的页面刷新后图标全 404」。
+ * 目录只有 121 个 PNG（约 1 MB），扫一次的代价可以忽略；改图标要重启服务，
+ * 这与「配置每次现读」不冲突：那是数据口径，这是发布资产。
+ */
+const ICON_INDEX = (() => {
+  const index = new Map();
+  for (const dir of ['avatars', 'items']) {
+    const full = join(ICONS_DIR, dir);
+    if (!existsSync(full)) continue;
+    for (const name of readdirSync(full)) {
+      if (!name.endsWith('.png')) continue;
+      const file = join(full, name);
+      const hash = createHash('sha1').update(readFileSync(file)).digest('hex').slice(0, 16);
+      index.set(hash, file); // 同 hash 直接后者胜出：内容寻址，字节相同
+    }
+  }
+  return index;
+})();
 
 /**
  * 介绍页背景图。
@@ -352,11 +376,6 @@ function startRun(sessionId = null) {
     startedAt: Date.now(),
     uid: null,
     nickname: null,
-    /**
-     * `/api/report` 的图标表（sha1/16 → 绝对路径），给 `/api/icons/` 用。
-     * 只在真正生成过报表的 run 上有值；图标走 URL 不内联，见该路由的注释。
-     */
-    icons: null,
     /**
      * 前端给的「这次浏览器会话」标识。
      *
@@ -916,7 +935,6 @@ const server = createServer((req, res) => {
         logWarn: m => console.log(`[zzz ${run.id}]`, redact(m)),
       });
       if (result.fatal.length) return sendJson(res, 422, { message: redact(result.fatal.join('；')) });
-      run.icons = result.iconFiles;
       return sendJson(res, 200, { report: result.report });
     }
 
@@ -925,14 +943,10 @@ const server = createServer((req, res) => {
       // 只认 `<16位hex>.png`：不拼路径、不接受子目录，杜绝穿越
       const hash = /^([0-9a-f]{16})\.png$/.exec(name)?.[1];
       if (!hash) return sendText(res, 404, '404 资源不存在\n');
-      /*
-       * 图标是内容寻址的（sha1/16），同一张图在任何 run 里字节都一样，
-       * 所以从哪个 run 的表里取到路径都可以；这里只是拿一个可读的磁盘位置。
-       * 不在内存里另存一份全局可变表，避免又出现「全局单例」那类问题。
-       */
-      const owner = [...RUNS.values()].find(r => r.icons?.[hash]);
-      if (!owner) return sendText(res, 404, '404 资源不存在\n');
-      return serveFile(res, owner.icons[hash], { immutable: true });
+      // 查启动时建的静态索引：与 run 无关，run 被回收也不影响已发出的页面
+      const file = ICON_INDEX.get(hash);
+      if (!file) return sendText(res, 404, '404 资源不存在\n');
+      return serveFile(res, file, { immutable: true });
     }
 
     if (method === 'GET' && (path === '/report' || path === '/report.html')) {

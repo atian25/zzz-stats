@@ -1,16 +1,37 @@
 import { fileURLToPath } from 'node:url';
-import { buildSync } from 'esbuild';
+import { createRequire } from 'node:module';
 import { prepareReport } from './prepare.mjs';
 
-export { prepareReport } from './prepare.mjs';
+export { prepareReport, ICONS_DIR } from './prepare.mjs';
 export { computeReport, validateReport } from '../core/index.mjs';
 
 const packageDir = fileURLToPath(new URL('../', import.meta.url));
 const escapeJson = value => JSON.stringify(value).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
+/**
+ * esbuild 只在真正生成页面时才加载。
+ *
+ * 它带平台原生二进制，加载成本不低；而 `prepareReport` 是纯数据入口，
+ * 宿主可能只用它算 report 再自己渲染。把它提到顶层 import 会让那种用法
+ * 在 esbuild 缺失或平台二进制不匹配时直接 ERR_MODULE_NOT_FOUND。
+ */
+const lazyRequire = createRequire(import.meta.url);
+const loadEsbuild = () => {
+  try {
+    return lazyRequire('esbuild');
+  } catch (error) {
+    throw new Error(
+      '生成 HTML 需要 esbuild（报表包依赖之一）。如果安装时跳过了可选依赖或平台二进制不匹配，' +
+      '请在宿主项目里执行 `npm install esbuild` 后重试；只做数据计算的话改用 prepareReport。',
+      { cause: error },
+    );
+  }
+};
+
 /** Bundle the same React component used by plugins. No CDN, eval or legacy DOM renderer. */
 export function buildPageAssets({ entry = 'src/page.jsx' } = {}) {
+  const { buildSync } = loadEsbuild();
   const built = buildSync({
     absWorkingDir: packageDir,
     entryPoints: [entry],

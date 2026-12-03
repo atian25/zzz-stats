@@ -1,22 +1,84 @@
 {
   "name": "@atian25/zzz-stats-report",
   "version": "0.1.0",
-  "private": true,
-  "description": "ZZZ report computation, validation and reusable React UI",
+  "description": "《绝区零》报表 SDK：ZZZ 口径计算与校验、原生 React 报表组件、自包含 HTML 生成。",
+  "keywords": [
+    "zzz",
+    "zenless-zone-zero",
+    "绝区零",
+    "gacha",
+    "report",
+    "react",
+    "echarts"
+  ],
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/atian25/zzz-stats.git", "directory": "packages/report-ui" },
-  "type": "module",
-  "engines": { "node": ">=22" },
-  "exports": {
-    ".": { "types": "./types/index.d.ts", "import": "./dist/index.js" },
-    "./core": "./core/index.mjs",
-    "./node": { "types": "./types/node.d.ts", "import": "./node/index.mjs", "default": "./node/index.mjs" },
-    "./config": "./assets/config/report.json",
-    "./styles.css": "./dist/index.css"
+  "author": "atian25 <atian25@qq.com>",
+  "homepage": "https://github.com/atian25/zzz-stats#readme",
+  "bugs": {
+    "url": "https://github.com/atian25/zzz-stats/issues"
   },
-  "files": ["dist", "src", "core", "node", "assets", "types", "examples", "README.md"],
-  "scripts": { "build": "node node/build-package.mjs", "prepack": "node node/build-package.mjs", "test": "node test/core.mjs && node test/http-adapter.mjs && node test/browser.mjs && node test/login-browser.mjs" },
-  "peerDependencies": { "react": "^18.3.0 || ^19.0.0", "react-dom": "^18.3.0 || ^19.0.0" },
-  "dependencies": { "echarts": "^5.6.0", "echarts-for-react": "^3.0.6", "esbuild": "^0.25.0" },
-  "devDependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" }
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/atian25/zzz-stats.git",
+    "directory": "packages/report-ui"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./core": {
+      "types": "./types/core.d.ts",
+      "import": "./core/index.mjs",
+      "default": "./core/index.mjs"
+    },
+    "./node": {
+      "types": "./types/node.d.ts",
+      "import": "./node/index.mjs",
+      "default": "./node/index.mjs"
+    },
+    "./config": "./assets/config/report.json",
+    "./styles.css": "./dist/index.css",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "core",
+    "node",
+    "assets",
+    "types",
+    "examples",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node node/build-package.mjs",
+    "prepare": "node node/build-package.mjs",
+    "prepack": "node node/build-package.mjs",
+    "test": "node test/core.mjs && node test/http-adapter.mjs && node test/browser.mjs && node test/login-browser.mjs"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "peerDependencies": {
+    "react": "^18.3.0 || ^19.0.0",
+    "react-dom": "^18.3.0 || ^19.0.0"
+  },
+  "dependencies": {
+    "echarts": "^5.6.0",
+    "echarts-for-react": "^3.0.6",
+    "esbuild": "^0.25.0"
+  },
+  "devDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
 }
