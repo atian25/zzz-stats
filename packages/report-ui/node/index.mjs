@@ -40,8 +40,7 @@ export function buildReport({ files, cfg, logWarn, pageAssets } = {}) {
   const result = prepareReport({ files, cfg, logWarn });
   if (result.fatal.length) return { ...result, html: '' };
   const assets = pageAssets ?? buildPageAssets();
-  const fileMap = files instanceof Map ? Object.fromEntries(files) : files;
   const title = `${result.report.meta.nickname || '绝区零'} · 调频统计`;
-  const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>html,body{margin:0;background:#16161a}${assets.css.replace(/<\/style/gi, '<\\/style')}</style></head><body><div id="zzz-report-root"></div><script type="application/json" id="zzz-stats-payload">${escapeJson(fileMap)}</script><script type="application/json" id="zzz-report-data">${escapeJson({ report: result.report })}</script><script>${assets.javascript.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
+  const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>html,body{margin:0;background:#16161a}${assets.css.replace(/<\/style/gi, '<\\/style')}</style></head><body><div id="zzz-report-root"></div><script type="application/json" id="zzz-report-data">${escapeJson({ report: result.report })}</script><script>${assets.javascript.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
   return { ...result, html };
 }

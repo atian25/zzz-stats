@@ -77,20 +77,20 @@ ok('没有 await import（同上）', !html.includes('await import'));
 ok('没有动态 import(', !/\bimport\s*\(/.test(html));
 
 // React data must precede the bundled production entry, not the legacy core/charts chain.
-const atPayload = html.indexOf(`id="${PAYLOAD_ID}"`);
 const atReport = html.indexOf(`id="${REPORT_DATA_ID}"`);
 const atBundle = html.indexOf('<script>', atReport);
-ok('原始JSON、report数据与React bundle都在', atPayload >= 0 && atReport >= 0 && atBundle >= 0);
-ok('数据先于React生产入口', atPayload < atReport && atReport < atBundle);
+ok('report数据与React bundle都在', atReport >= 0 && atBundle >= 0);
+ok('数据先于React生产入口', atReport < atBundle);
+// 模板只保留一份数据：内嵌原始 files 的 payload 块没人读，已删（多背 40KB）
+ok('不再内嵌无人读取的原始 payload 块', !html.includes(`id="${PAYLOAD_ID}"`));
 ok('没有旧charts.js引导链', !html.includes('const R = window.__REPORT__') && !html.includes('window.__REPORT__ = out.report'));
 ok('生产React根存在', html.includes('id="zzz-report-root"'));
 
-// 内嵌的原始 JSON 必须与 fixtures 逐键一致
-const payloadMatch = html.match(new RegExp(`<script type="application/json" id="${PAYLOAD_ID}">([\\s\\S]*?)</script>`));
-ok('取到内嵌的原始 JSON', Boolean(payloadMatch));
-let embeddedFiles = null;
-try { embeddedFiles = payloadMatch ? JSON.parse(payloadMatch[1]) : null; } catch { /* 下面断言会红 */ }
-ok('内嵌 JSON 可解析', embeddedFiles !== null);
+const reportMatch = html.match(new RegExp(`<script type="application/json" id="${REPORT_DATA_ID}">([\\s\\S]*?)</script>`));
+ok('取到内嵌的 report 数据', Boolean(reportMatch));
+let embedded = null;
+try { embedded = reportMatch ? JSON.parse(reportMatch[1]) : null; } catch { /* 下面断言会红 */ }
+ok('内嵌 report JSON 可解析', embedded !== null);
 
 /*
  * 独立跑一遍 Node 口径：用磁盘上的 fixtures（不是产物里的那份 JSON）。
@@ -109,21 +109,22 @@ for (const ch of CFG.channels) {
 }
 const sortedKeys = (o) => JSON.stringify(Object.keys(o).sort());
 ok('磁盘数据集是13响应+meta共14文件', Object.keys(diskFiles).length === 14);
-ok('内嵌 JSON 的键集与磁盘数据集一致', embeddedFiles && sortedKeys(embeddedFiles) === sortedKeys(diskFiles),
-  embeddedFiles ? `产物 ${Object.keys(embeddedFiles).length} / 磁盘 ${Object.keys(diskFiles).length}` : '');
-if (embeddedFiles) {
-  const canon = (v) => JSON.stringify(v, Object.keys(v ?? {}).sort());
-  const mismatch = Object.keys(diskFiles).filter((k) => {
-    if (!(k in embeddedFiles)) return true;
-    // 用排序后的键做一次规整比较：JSON.stringify 的键序随对象而来，不影响内容
-    const norm = (x) => JSON.stringify(x, (key, val) => (
-      val && typeof val === 'object' && !Array.isArray(val)
-        ? Object.fromEntries(Object.keys(val).sort().map((k2) => [k2, val[k2]]))
-        : val));
-    return norm(diskFiles[k]) !== norm(embeddedFiles[k]);
-  });
-  ok('内嵌 JSON 与磁盘数据集逐键一致（14 个文件全对）', mismatch.length === 0, mismatch.slice(0, 5).join(','));
-  void canon;
+void sortedKeys;
+/*
+ * 模板不再内嵌原始 13 文件，所以「原始 JSON 逐键保真」这条证据链改由
+ * 下面的 Node prepare 独立比对承担；这里只就近确认账号信息确实来自磁盘 meta，
+ * 避免产物里出现一份和数据集无关的 report。
+ */
+if (embedded?.report) {
+  const meta = JSON.parse(JSON.stringify(embedded.report.meta ?? {}));
+  const diskMeta = diskFiles['meta.json'] ?? {};
+  const body = diskMeta.data ?? diskMeta;
+  ok('产物 report 的昵称来自磁盘 meta',
+    !body.nickname || meta.nickname === body.nickname,
+    `产物=${JSON.stringify(meta.nickname)} 磁盘=${JSON.stringify(body.nickname)}`);
+  ok('产物 report 的 UID 来自磁盘 meta',
+    !body.uid || String(meta.uid) === String(body.uid),
+    `产物=${JSON.stringify(meta.uid)} 磁盘=${JSON.stringify(body.uid)}`);
 }
 
 // ---------------------------------------------------------------- 启动 chrome

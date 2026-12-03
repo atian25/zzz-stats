@@ -7,6 +7,11 @@
  * cfg omitted: reads ../assets/config/report.json anew on EVERY invocation.
  * Icons resolve only inside ../assets/report/icons and retain SHA1/16 dedup,
  * per-dir/id caching, avatars-before-items lookup, and fallback behavior.
+ *
+ * iconUrls (optional) switches report.icons from inline PNG data URLs to
+ * content-addressed URLs under the given base, and adds iconFiles
+ * ({sha1_16: absolutePath}) so an HTTP host can serve them. Omit it for
+ * single-file HTML, which has no server and must stay self-contained.
  * Nonzero API retcode throws; data/config contradictions return fatal strings.
  * The caller chooses output policy and must reject nonempty fatal.
  */
@@ -20,11 +25,13 @@ const ASSETS_DIR = fileURLToPath(new URL('../assets/', import.meta.url));
 
 /**
  * @param {{files: Record<string, unknown>|Map<string, unknown>, cfg?: object,
+ *   iconUrls?: (hash: string) => string,
  *   logWarn?: (message: string) => void}} args
  * @returns {{report: object, metrics: object, tags: object[], notes: string[],
- *   warnings: string[], fatal: string[], icons: {unique: number, used: number, missing: number}}}
+ *   warnings: string[], fatal: string[], icons: {unique: number, used: number, missing: number},
+ *   iconFiles?: Record<string, string>}}
  */
-export function prepareReport({ files, cfg, logWarn = (m) => console.warn(m) } = {}) {
+export function prepareReport({ files, cfg, iconUrls, logWarn = (m) => console.warn(m) } = {}) {
   const CFG = cfg ?? JSON.parse(readFileSync(join(ASSETS_DIR, 'config/report.json'), 'utf8'));
   const fileMap = files instanceof Map ? Object.fromEntries(files) : (files ?? {});
   function iconPath(dir, id) {
@@ -35,9 +42,10 @@ export function prepareReport({ files, cfg, logWarn = (m) => console.warn(m) } =
     return path;
   }
   function makeIconResolver() {
-    const byHash = new Map();   // sha1 → dataURL
+    const byHash = new Map();   // sha1 → dataURL（inline）或 iconUrls(hash)（url 模式）
     const byId = new Map();     // `${dir}/${id}` → hash|null
     const paths = new Map();    // sha1 → `${dir}/${id}`（产物里的图标索引要它）
+    const iconFiles = new Map();// sha1 → 绝对路径（url 模式交给宿主做静态路由）
     let missing = 0;
 
     const encode = (dir, id) => {
@@ -63,7 +71,8 @@ export function prepareReport({ files, cfg, logWarn = (m) => console.warn(m) } =
       }
       const hash = createHash('sha1').update(buf).digest('hex').slice(0, 16);
       if (!byHash.has(hash)) {
-        byHash.set(hash, `data:image/png;base64,${buf.toString('base64')}`);
+        byHash.set(hash, iconUrls ? iconUrls(hash) : `data:image/png;base64,${buf.toString('base64')}`);
+        iconFiles.set(hash, file);
         /*
          * 产物里的引导脚本要能**自己**复算出同一批 key（它没有文件系统，只有一张表）。
          * 这张表按 `dir/id → sha1` 落盘，与 Node 端 `encode()` 的返回一字不差 ——
@@ -99,7 +108,7 @@ export function prepareReport({ files, cfg, logWarn = (m) => console.warn(m) } =
          */
         const ids = {};
         for (const [hash, key] of paths) ids[key] = hash;
-        return { map: Object.fromEntries(byHash), ids, unique: byHash.size, used: byId.size, missing };
+        return { map: Object.fromEntries(byHash), ids, files: Object.fromEntries(iconFiles), unique: byHash.size, used: byId.size, missing };
       },
     };
   }
@@ -117,5 +126,6 @@ export function prepareReport({ files, cfg, logWarn = (m) => console.warn(m) } =
     warnings,
     fatal,
     icons: { unique: icons.unique, used: icons.used, missing: icons.missing },
+    ...(iconUrls ? { iconFiles: icons.files } : {}),
   };
 }

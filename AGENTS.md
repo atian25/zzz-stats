@@ -142,6 +142,8 @@
 - 当前 React baseline 预览实测 2880×2518（逻辑安全切口1259），不是下方历史2382。本轮图与实现同步更新。
 - 新报表包尚未发布且 private:true，仅Git/workspace可用；外部skill安装待正式发布，禁止把本轮Git提交当作npm发布。
 - 新数据接口异常不得回显上游凭据或本地路径；图标ID必须数值白名单且在读盘前校验目录范围。安全回归见 packages/server/test/test-privacy.mjs。
+- **图标：单文件 HTML 内联 base64，HTTP 宿主必须走 `iconUrls` + `iconFiles`。** `prepareReport({iconUrls})` 把 `report.icons` 换成 `/api/icons/<sha1_16>.png`，体积 1065KB→95KB；服务端 `/api/icons/` 只认 `<16位hex>.png`。Base64 比 PNG 大 33%，gzip 也吐不回来，别给 HTTP 路径再内联。反过来，`buildReport` 的单文件产物**不许**改成 URL 模式——它要能单独发出去。
+- 产物模板只留 `zzz-report-data`：`zzz-stats-payload`（原始 13 文件）没有任何消费者，已删。`--preview` 的 privacy 判定按 id 取块，不靠「第一个 JSON 脚本」。
 
 ## 改动的分工
 
@@ -390,23 +392,28 @@ node skills/zzz-stats/test/test-qr-wait.mjs           # 75 项，刷新通道 + 
 node skills/zzz-stats/test/test-login-input.mjs       # 8 项，短信输入的 TTY/文件两条来源
 node scripts/test-preview-privacy.mjs   # 53 项（output/ 在场时 55 项），--preview 的隐私分流（见下）
 node packages/sdk/test/test-sdk-transport.mjs            # 49 项，采集层：四个并列入口 + 「降级只在 CLI」纪律 + 国际服抛错。**不需要 skill 目录**
-node skills/zzz-stats/test/test-render-contract.mjs   # 13 项，渲染层：Map/对象入参产物一致 + 采集/渲染两层目录边界
+node skills/zzz-stats/test/test-render-contract.mjs   # 25 项，渲染层：Map/对象入参产物一致 + 采集/渲染两层目录边界
 node skills/zzz-stats/test/test-core-pure.mjs         # 47 项，core.js 纯度 + 转换规则 + 面板已删 + 图标资产
-node skills/zzz-stats/test/test-report-browser.mjs    # 30 项，需要 chrome；产物现算的 __REPORT__ 与 Node 口径逐字段相同
+node skills/zzz-stats/test/test-report-browser.mjs    # 37 项，需要 chrome；产物内嵌的 report 与 Node 口径逐字段相同
 ```
 
 `test-report-browser.mjs` 默认用 `file://` 打开产物，**不需要起静态服务**；
 `--data fixtures/multigold --report output/绳匠B/report.html` 可以跑第二份数据。
-它会断言「产物里浏览器现算的 report 与 Node 对同一批 fixtures 算出的对象逐字段相同
+它会断言「产物里内嵌的 report 与 Node 对同一批 fixtures 算出的对象逐字段相同
 （连 `icons` 的值都相同，只归一化 `generatedAt`）」，以及产物里 0 处 `/*__` 残留、
-内嵌 JSON 与磁盘数据集逐键一致。
+账号信息确实来自磁盘 meta。
+
+模板现在只有 `zzz-report-data` 一块数据：原先那份内嵌原始 13 文件的 `zzz-stats-payload`
+没有任何消费者（React 页面只读 report），已删除。所以「原始 JSON 逐键保真」这条证据链
+由 Node prepare 独立比对承担，不再靠产物里的副本。
 
 **这套用例抓到过一个结构计数抓不到的真 bug**：ECharts 量到 `display:none` 的容器、
 画出 0×0 空画布——`#chart svg` 计数仍是 1，图却全白。所以它同时断言容器与 svg 的**像素尺寸**。
 
-**产物里那三段脚本的顺序不能动**（原始 JSON → core+引导 → charts.js），
+**旧经典产物的三段脚本顺序不能动**（原始 JSON → core+引导 → charts.js），
 且**不许**把中间那段改成 `type="module"` / `await import()` / `fetch`：
 charts.js 会早于 `__REPORT__` 执行、静默 return，页面全白而 console 干净。详见 `report-rules.md` §6.8。
+React 生产产物只有两段（`zzz-report-data` + bundle），同样不许异步化。
 
 **`--preview` 的隐私分流也是安全相关的**：`synthetic: true` 的数据集不打码、其余强制打码。
 判错一次就是把真名截进公开仓库，所以判定逻辑单独在 `preview-privacy.mjs` 里，用例

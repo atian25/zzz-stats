@@ -32,7 +32,8 @@ for (const fixture of ['baseline', 'multigold']) {
   const fromObj = buildReport({ files, pageAssets, logWarn() {} });
   ok(`${fixture} 13 files + meta 共14键`, map.size === 14);
   ok(`${fixture} 两种输入均无 fatal`, fromMap.fatal.length === 0 && fromObj.fatal.length === 0);
-  ok(`${fixture} 内嵌原始14文件逐字段保留`, equal(payloadOf(fromMap.html, 'zzz-stats-payload'), files));
+  // 模板只内嵌算好的 report：原始 files 的 payload 块已删（没人读，白背 40KB）
+  ok(`${fixture} 不再内嵌无人读取的原始 payload`, payloadOf(fromMap.html, 'zzz-stats-payload') === null);
   ok(`${fixture} Map/对象 report 仅归一 generatedAt 后一致`, equal(stripTime(fromMap.report), stripTime(fromObj.report)));
   ok(`${fixture} HTML 只归一 generatedAt 后逐字节一致`,
     fromMap.html.replaceAll(fromMap.report.generatedAt, '<generatedAt>') === fromObj.html.replaceAll(fromObj.report.generatedAt, '<generatedAt>'));

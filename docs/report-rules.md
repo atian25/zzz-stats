@@ -13,6 +13,21 @@
 
 SDK 默认每次构建重新读取配置和 JSX/CSS bundle，HTTP 继续保存原始 JSON 而不缓存 HTML。生产宿主若使用版本化 bundle 缓存，必须在 UI 资源版本变化时失效，不得冻结账号报表。
 
+### 图标：内联还是 URL（2026-12）
+
+`prepareReport` 默认内联 PNG dataURL —— **单文件 HTML 必须这样**，它没有服务器，换 URL 就带不走图。传 `iconUrls(hash)` 则改为内容寻址 URL，并额外返回 `iconFiles`（hash → 包内绝对路径）供宿主做静态路由：
+
+| 形态 | `report.icons` | 体积（baseline / 80 张） |
+|---|---|---|
+| 默认（`buildReport`） | `data:image/png;base64,...` | 1065 KB |
+| `iconUrls`（HTTP） | `/api/icons/<sha1_16>.png` | 95 KB |
+
+hash 是图标 PNG 的 sha1 前 16 位，所以 URL 由字节决定：换图必然换 URL，可以放心 `immutable` 长缓存。服务端 `/api/icons/` 只接受 `<16位小写hex>.png`，不拼路径、不接受子目录。
+
+**别再给 HTTP 路径内联 base64**：base64 比 PNG 大 33%，而 PNG 已是压缩数据，gzip 只能吐回约 30%（1065→750 KB），换不回原来的 91 KB。反过来，**也别把单文件产物改成 URL 模式**——那个 HTML 是可以单独发出去的，一旦引用外部路径，别人打开就是一片空白图标。
+
+产物模板里只有一份 `zzz-report-data`。早先还有一份 `zzz-stats-payload` 内嵌原始 13 文件，但 React 页面从不读它（只有旧测试断言），已删除：白背 40 KB，还让「`--preview` 按第一个 JSON 块取 synthetic」这种写法变脆。
+
 ## 谁该读这个文件
 
 | 读者 | 用法 |
@@ -2384,7 +2399,9 @@ scripts/build-report.mjs   外壳：解析参数 → 读盘成 files → 调内�
 `icons/manifest.json`、`scripts/build-icons-manifest.mjs`、`test/test-app-browser.mjs`。
 `test-core-pure.mjs` 现在把「这些文件不存在」钉成断言。
 
-### 产物的三段同步脚本
+### 产物的三段同步脚本（旧经典构建，仅供旧产物回归）
+
+> 生产入口已是 React SDK，模板只有 `zzz-report-data` + bundle 两段；下面这段是旧产物形状的迁移记录。
 
 ```html
 <script type="application/json" id="zzz-stats-payload">原始采集 JSON</script>

@@ -61,6 +61,23 @@ app.get('/report/:id', (req, res) => {
 
 HTML 是独立可发送的页面：内嵌 React、ECharts、样式、图标和数据，无 CDN/外部网络依赖。页面与插件使用同一个 `ZzzReport`，并非 SSR 静态字符串替代交互。每次 `buildReport` 默认重新读取配置、资源并构建 bundle；需要生产缓存时，由宿主显式传入版本化 `pageAssets`，模板变化必须主动失效。
 
+### 图标：单文件内联，HTTP 走 URL
+
+`prepareReport` 默认把图标内联成 PNG dataURL —— `buildReport` 的单文件 HTML 没有服务器，只能这样。走 HTTP 的宿主（如本地服务）应传 `iconUrls`，把 base64 换成内容寻址 URL：
+
+```js
+const result = prepareReport({
+  files,
+  iconUrls: hash => `/api/icons/${hash}.png`, // hash = 图标 PNG 的 sha1 前 16 位
+});
+res.json({ report: result.report });          // report.icons: hash → URL
+// result.iconFiles: hash → 包内绝对路径，交给静态路由按 hash 返字节
+```
+
+`report` 体积因此从 1065 KB 降到 95 KB（baseline，80 张图标）；图标由浏览器按 hash 长期缓存（`Cache-Control: immutable`），字节由 hash 决定，换图必然换 URL。组件本身不区分两者——它只把 `report.icons[key]` 放进 `<img src>`。
+
+`iconFiles` 只在传了 `iconUrls` 时出现，取路径前已做 ID 数值白名单与目录边界校验。
+
 ## 纯数据入口
 
 ```js

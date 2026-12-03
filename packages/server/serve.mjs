@@ -102,6 +102,12 @@ const CFG_PATH = fileURLToPath(import.meta.resolve('@atian25/zzz-stats-report/co
 const readCfg = () => JSON.parse(readFileSync(CFG_PATH, 'utf8'));
 
 /**
+ * 图标 URL：内容寻址，hash 就是 prepareReport 算出来的 sha1/16。
+ * 用相对路径，宿主挂在反代子路径下也不用改；缓存靠 immutable（字节由 hash 决定）。
+ */
+const iconUrl = (hash) => `/api/icons/${hash}.png`;
+
+/**
  * 介绍页背景图。
  *
  * 它在**仓库根**的 `docs/preview.png`，不在 skill 里 —— 所以 skill 被单独安装、
@@ -346,6 +352,11 @@ function startRun(sessionId = null) {
     startedAt: Date.now(),
     uid: null,
     nickname: null,
+    /**
+     * `/api/report` 的图标表（sha1/16 → 绝对路径），给 `/api/icons/` 用。
+     * 只在真正生成过报表的 run 上有值；图标走 URL 不内联，见该路由的注释。
+     */
+    icons: null,
     /**
      * 前端给的「这次浏览器会话」标识。
      *
@@ -893,9 +904,35 @@ const server = createServer((req, res) => {
       if (!run) return sendJson(res, 404, { message: '没有这次运行' });
       if (!run.finished) return sendJson(res, 409, { message: '采集尚未完成' });
       if (!run.files) return sendJson(res, 422, { message: run.error || '没有采集数据' });
-      const result = prepareReport({ files: run.files, cfg: readCfg(), logWarn: m => console.log(`[zzz ${run.id}]`, redact(m)) });
+      /*
+       * 图标走 HTTP，不内联：report.icons 是 hash → `/api/icons/<hash>.png`，
+       * 内容寻址所以可以 immutable 长缓存。单文件 HTML 才需要内联（`buildReport`
+       * 不带 iconUrls），这里是浏览器请求，没有理由每个 run 再背 1 MB base64。
+       */
+      const result = prepareReport({
+        files: run.files,
+        cfg: readCfg(),
+        iconUrls: iconUrl,
+        logWarn: m => console.log(`[zzz ${run.id}]`, redact(m)),
+      });
       if (result.fatal.length) return sendJson(res, 422, { message: redact(result.fatal.join('；')) });
+      run.icons = result.iconFiles;
       return sendJson(res, 200, { report: result.report });
+    }
+
+    if (method === 'GET' && path.startsWith('/api/icons/')) {
+      const name = path.slice('/api/icons/'.length);
+      // 只认 `<16位hex>.png`：不拼路径、不接受子目录，杜绝穿越
+      const hash = /^([0-9a-f]{16})\.png$/.exec(name)?.[1];
+      if (!hash) return sendText(res, 404, '404 资源不存在\n');
+      /*
+       * 图标是内容寻址的（sha1/16），同一张图在任何 run 里字节都一样，
+       * 所以从哪个 run 的表里取到路径都可以；这里只是拿一个可读的磁盘位置。
+       * 不在内存里另存一份全局可变表，避免又出现「全局单例」那类问题。
+       */
+      const owner = [...RUNS.values()].find(r => r.icons?.[hash]);
+      if (!owner) return sendText(res, 404, '404 资源不存在\n');
+      return serveFile(res, owner.icons[hash], { immutable: true });
     }
 
     if (method === 'GET' && (path === '/report' || path === '/report.html')) {

@@ -40,12 +40,15 @@ export const PREVIEW_RAW = 0;
  * 2026-11 起产物不再内嵌算好的 `report`，而是内嵌**原始采集 JSON**，
  * 由浏览器里的 core 现算。所以标记有两个来源，按可靠性排：
  *
- *   ① 新产物：`<script type="application/json" id="zzz-stats-payload">` 里那份
+ *   ① 新产物：`<script type="application/json" id="zzz-report-data">` 里
+ *      直接就是算好的 `report`（`meta.synthetic` 从原始 `meta.json` 透传而来）。
+ *   ② 更早的产物：`<script type="application/json" id="zzz-stats-payload">` 里那份
  *      `files`，其中 `meta.json` 就是标记的原始出处（`report.meta.synthetic`
  *      正是由它 `=== true` 推导的，读它比读推导结果更直接）。
- *   ② 旧产物：`window.__REPORT__ = {...};` 那一行。
+ *      这一版模板后来删掉了（React 页面只读 report），保留分支只为让旧产物仍按原判据处理。
+ *   ③ 旧产物：`window.__REPORT__ = {...};` 那一行。
  *
- * 两条都认，是为了让这个安全判定不依赖「产物是哪一版构建的」——
+ * 三条都认，是为了让这个安全判定不依赖「产物是哪一版构建的」——
  * 换实现时忘了同步这里，症状是 preview 图突然全被打码（难看但安全）或
  * 反过来（真名进仓库）。**取不到一律 null → 按真实数据处理**。
  *
@@ -93,14 +96,18 @@ export function extractReport(html) {
  * @returns {object|null} 找不到/解析失败 → null（调用方按真实数据兜底）
  */
 function extractFromPayload(html) {
-  const m = html.match(/<script\b[^>]*\btype="application\/json"[^>]*>([\s\S]*?)<\/script>/i);
-  if (!m) return null;
-  let files;
-  try {
-    files = JSON.parse(m[1]);
-  } catch {
-    return null;
+  /*
+   * 先读 `zzz-report-data`：当前产物只有这一块，且它直接就是 report。
+   * 再退回 `zzz-stats-payload`：更早的产物内嵌原始 files，需要从 meta.json 推。
+   * 都按 id 取，不靠「第一个 json 脚本」——那个顺序在模板改动时会漂移。
+   */
+  const reportData = jsonBlock(html, 'zzz-report-data');
+  if (reportData && typeof reportData === 'object') {
+    const meta = reportData.report?.meta ?? reportData.meta;
+    if (meta && typeof meta === 'object') return { meta: { synthetic: meta.synthetic === true } };
   }
+
+  const files = jsonBlock(html, 'zzz-stats-payload');
   if (!files || typeof files !== 'object') return null;
   const body = files['meta.json'];
   const meta = body == null ? null : (body && typeof body === 'object' && 'data' in body ? body.data : body);
@@ -110,6 +117,20 @@ function extractFromPayload(html) {
    * `"true"` 字符串 / `1` / 缺失 都原样返回 false，由下游走「真实数据」分支。
    */
   return { meta: { synthetic: meta.synthetic === true } };
+}
+
+/**
+ * 按 id 取一段 `type="application/json"` 脚本并解析。
+ * 解析失败一律 null（调用方按真实数据兜底），不抛异常。
+ */
+function jsonBlock(html, id) {
+  const m = html.match(new RegExp(`<script\\b[^>]*\\bid="${id}"[^>]*>([\\s\\S]*?)</script>`, 'i'));
+  if (!m) return null;
+  try {
+    return JSON.parse(m[1]);
+  } catch {
+    return null;
+  }
 }
 
 /**
