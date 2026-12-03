@@ -57,8 +57,15 @@ export function buildLoginPage() {
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>绝区零 · 扫码采集</title><style>html,body{margin:0;background:#16161a}${assets.css.replace(/<\/style/gi, '<\\/style')}</style></head><body><div id="zzz-login-root"></div><script>${assets.javascript.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
 }
 
-export function buildReport({ files, cfg, logWarn, pageAssets } = {}) {
-  const result = prepareReport({ files, cfg, logWarn });
+/**
+ * 出单文件 HTML。
+ *
+ * `icons` 默认 `'cdn'`（直接用数据里的 URL，HTML 少 ~1 MB）。
+ * 要「把这份 HTML 单独发出去」时传 `icons: 'inline'`，图标才 base64 内嵌 ——
+ * 那是显式动作（导出/分享），不是默认，因为内联只对「收件人离线」有意义。
+ */
+export function buildReport({ files, cfg, logWarn, pageAssets, icons } = {}) {
+  const result = prepareReport({ files, cfg, logWarn, icons });
   if (result.fatal.length) return { ...result, html: '' };
   const assets = pageAssets ?? buildPageAssets();
   const title = `${result.report.meta.nickname || '绝区零'} · 调频统计`;

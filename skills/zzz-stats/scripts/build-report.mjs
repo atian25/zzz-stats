@@ -42,6 +42,7 @@ if (wantsHelp()) {
     options: [
       { flag: '--data <dir>', desc: '数据集目录。不传时只看 output/<账号名>/data/，恰好一份就用；多份会报错退出' },
       { flag: '--out <file>', desc: '产物路径，默认 output/<账号名>/report.html（账号名取自数据集路径或 meta 的昵称）' },
+      { flag: '--inline-icons', desc: '把图标 base64 内嵌进 HTML（产物可离线单独发送）。默认用数据里的 CDN 外链，HTML 小约 1 MB' },
       { flag: '--cwd <dir>', desc: '用户工作目录，默认当前目录；output/ 相对它算' },
       { flag: '--help, -h', desc: '打印本帮助后退出，不读数据、不写文件' },
     ],
@@ -203,9 +204,18 @@ if (!files['index.json']) {
  * 内核**不写盘也不退出**（见 scripts/build.mjs 文件头）：写不写、往哪写、失败怎么退，
  * 都是外壳的决定。这里保持改前的行为一字不变：fatal 时打印 ✖ 并 exit 1、不写产物。
  */
+/*
+ * 图标默认走 CDN 外链（数据里每条记录自带 icon URL），HTML 比内联小约 1 MB。
+ * `--inline-icons` 才是「要单独发出去」的那个显式动作 —— 内联只对「收件人离线」有意义，
+ * 当场打开看的场景（本地服务、宿主内嵌）没有必要背那一份 base64。
+ */
+const INLINE_ICONS = args.includes('--inline-icons');
+if (INLINE_ICONS) console.log('[build] --inline-icons：图标将 base64 内嵌，产物可离线单独发送');
+
 const built = buildReport({
   files,
   cfg: CFG,
+  icons: INLINE_ICONS ? 'inline' : 'cdn',
   /*
    * 图标缺失的告警必须打出来（缺图标会退到占位图，是设计好的降级，但要让人知道）。
    * 内核不直接 console.warn，改由调用方决定去处 —— 服务里该进日志，CLI 里就该进 stderr。
@@ -232,7 +242,15 @@ mkdirSync(dirname(OUT_FILE), { recursive: true });
 writeFileSync(OUT_FILE, html);
 
 const sizeMB = (Buffer.byteLength(html) / 1024 / 1024).toFixed(2);
-console.log(`报表 → ${OUT_FILE}（${sizeMB} MB，内嵌 ${icons.unique} 张图标去重后引用 ${icons.used} 处，可单独发送）`);
+/*
+ * 摘要必须如实反映「图标到底内嵌了没有」——以前只有内联一种模式，写死「内嵌…可单独发送」没问题；
+ * 现在默认是 CDN，照抄这句就是误导（用户会以为拿去离线也能开）。
+ */
+if (icons.mode === 'cdn') {
+  console.log(`报表 → ${OUT_FILE}（${sizeMB} MB，图标走 CDN 外链 ${icons.unique} 个，需联网。要离线单独发送请加 --inline-icons）`);
+} else {
+  console.log(`报表 → ${OUT_FILE}（${sizeMB} MB，内嵌 ${icons.unique} 张图标去重后引用 ${icons.used} 处，可单独发送）`);
+}
 console.log(`  角色池 ${metrics.upCount} UP / ${metrics.pulls} 抽 / 每 UP ${metrics.pullsPerUp} / 不歪 ${metrics.winRate}% / 称号「${metrics.title?.name}」`);
 console.log(`  KPI: ${report.kpi.map((k) => `${k.label} ${k.value}${k.unit}`).join(' · ')}`);
 console.log(`  标签: ${tags.map((t) => t.name).join(' / ') || '（无）'}`);

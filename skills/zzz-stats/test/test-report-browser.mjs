@@ -240,7 +240,14 @@ const browserReport = JSON.parse(await ev(`JSON.stringify(JSON.parse(document.ge
 ok('React生产入口暴露的是同一份payload report', await ev(`JSON.stringify(window.__REPORT__) === JSON.stringify(JSON.parse(document.getElementById('${REPORT_DATA_ID}').textContent).report)`));
 
 // Independent filesystem input to the new Node API: never reuse HTML report or icons.
-const prepared = prepareReport({ files: diskFiles, logWarn() {} });
+/*
+ * 与**磁盘上那份产物**用同一种图标模式比 —— 比的命题是「浏览器现算 == Node 算」，
+ * 两边模式不同就失去意义（cdn 的 key 是 `dir/id`、inline 是 sha1，形状都不一样）。
+ * 产物默认是 cdn（见 build-report.mjs），所以这里也用 cdn；
+ * 如果被测产物是用 --inline-icons 出的，跑的时候加 --icons inline 对齐。
+ */
+const ICON_MODE = argOf('icons', 'cdn');
+const prepared = prepareReport({ files: diskFiles, icons: ICON_MODE, logWarn() {} });
 const nodeReport = prepared.report;
 ok('Node prepare 无 fatal', prepared.fatal.length === 0, prepared.fatal.join('; '));
 
@@ -290,11 +297,20 @@ ok('归一化 generatedAt 后逐字段相同', diffsNormalized.length === 0,
  */
 ok('icons 键集完全一致（浏览器 vs Node）', sortedKeys(browserReport?.icons ?? {}) === sortedKeys(nodeReport?.icons ?? {}),
   `浏览器 ${Object.keys(browserReport?.icons ?? {}).length} / Node ${Object.keys(nodeReport?.icons ?? {}).length}`);
-ok('icons 的值也完全一致（都是内嵌 dataURL）',
-  JSON.stringify(browserReport?.icons ?? {}) === JSON.stringify(nodeReport?.icons ?? {}));
-const badIcon = Object.entries(browserReport?.icons ?? {})
-  .filter(([, v]) => typeof v !== 'string' || !/^data:image\/png;base64,/.test(v));
-ok('每个 icon 值都是内嵌 dataURL', badIcon.length === 0, badIcon.slice(0, 3).map(([k]) => k).join(','));
+ok('icons 的值也完全一致', JSON.stringify(browserReport?.icons ?? {}) === JSON.stringify(nodeReport?.icons ?? {}));
+/*
+ * 值的**形态**取决于图标模式，不能写死 dataURL：
+ *   cdn    → 每一条都是 https 外链
+ *   inline → 每一条都是 data:image/png;base64,
+ * 两种都不许出现「既不是外链也不是 base64」的东西（那意味着取到了坏值）。
+ */
+const iconValues = Object.entries(browserReport?.icons ?? {});
+const ICON_RE = ICON_MODE === 'inline'
+  ? /^data:image\/png;base64,/
+  : /^https:\/\//;
+const badIcon = iconValues.filter(([, v]) => typeof v !== 'string' || !ICON_RE.test(v));
+ok(`每个 icon 值都是 ${ICON_MODE === 'inline' ? '内嵌 dataURL' : 'CDN 外链'}`, badIcon.length === 0,
+  badIcon.slice(0, 3).map(([k]) => k).join(','));
 
 const generatedAt = browserReport?.generatedAt;
 ok('generatedAt 是个 ISO 时间戳', typeof generatedAt === 'string' && !Number.isNaN(Date.parse(generatedAt)), String(generatedAt));

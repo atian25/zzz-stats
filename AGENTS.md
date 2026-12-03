@@ -142,7 +142,34 @@
 - 当前 React baseline 预览实测 2880×2518（逻辑安全切口1259），不是下方历史2382。本轮图与实现同步更新。
 - 新报表包尚未发布且 private:true，仅Git/workspace可用；外部skill安装待正式发布，禁止把本轮Git提交当作npm发布。
 - 新数据接口异常不得回显上游凭据或本地路径；图标ID必须数值白名单且在读盘前校验目录范围。安全回归见 packages/server/test/test-privacy.mjs。
-- **图标：单文件 HTML 内联 base64，HTTP 宿主必须走 `iconUrls` + `iconFiles`。** `prepareReport({iconUrls})` 把 `report.icons` 换成 `/api/icons/<sha1_16>.png`，体积 1065KB→95KB；服务端 `/api/icons/` 只认 `<16位hex>.png`。Base64 比 PNG 大 33%，gzip 也吐不回来，别给 HTTP 路径再内联。反过来，`buildReport` 的单文件产物**不许**改成 URL 模式——它要能单独发出去。
+- **图标有三种取法，默认 `cdn`；三者的 key 形状不同，消费端一致。**
+  `prepareReport({ icons })` / `buildReport({ icons })` 的 `icons` 取 `'cdn'`（默认）或 `'inline'`；
+  第三个是 `iconUrls`（HTTP 宿主专用，优先级高于 `icons`）。
+
+  | 模式 | 触发 | key | 值 | 体积 |
+  |---|---|---|---|---|
+  | `cdn`（默认） | 不传 | `dir/id` | 数据里的米哈游 CDN URL | ~1.4 MB，需联网 |
+  | `inline` | `icons:'inline'` / CLI `--inline-icons` | PNG 字节 sha1/16 | `data:image/png;base64,…` | ~2.3 MB，自包含 |
+  | `iconUrls` | 宿主传函数 | sha1/16 | `/api/icons/<sha1>.png` | 交给宿主托管 |
+
+  **为什么默认改成 cdn**：绝大多数场景是「当场打开看」（本地服务、宿主内嵌），后端本来就在线，
+  内联那 ~964 KB base64 没有收益；只有「要把 HTML 发出去」才需要自包含，那是显式动作。
+  实测 `fixtures/baseline`：cdn 1409 KB / inline 2373 KB（省 41%），gzip 446 KB / 1179 KB（省 62%）。
+  **不要**把默认改回 inline，也**不要**删掉 `--inline-icons`：前者让日常产物平白大一倍，
+  后者会让「发出去」这条需求失去出口。
+
+  **key 形状变了不等于要改消费端**：core 只把 key 字符串贴到 `avatarKey` / `iconKey`，
+  `report.icons[key]` 取值，渲染层当 `<img src>`。所以 cdn 与 inline 的 key 完全不同也能共存
+  （`test-icon-modes.mjs` 断言两者的**引用处数**一致、都无悬空 key；表大小不同是正常的——
+  inline 按字节去重，cdn 按 `dir/id` 计数）。
+
+  **图标 id 白名单对三种模式都成立**：`assertIconId` 必须在 `prepareReport` 入口处、
+  在两条分支之前执行。以前这条只挂在 inline 的 `iconPath()` 里（它拼文件路径所以要挡穿越），
+  换成 cdn 默认后就会漏——cdn 虽不拼路径，但 `item_id` 会成为产物里的 key。
+  **校验一旦只挂在某条路径上，换默认模式就等于把门拆了**（`test-privacy.mjs` 抓到的真问题）。
+
+  **server 仍走 `iconUrls`**（本地内容寻址路由），不是 cdn：服务要能在米哈游 CDN 不可达时也正常出图，
+  且 `/api/icons/<sha1>.png` 可 immutable 长缓存。别再给它内联 base64。
 - 产物模板只留 `zzz-report-data`：`zzz-stats-payload`（原始 13 文件）没有任何消费者，已删。`--preview` 的 privacy 判定按 id 取块，不靠「第一个 JSON 脚本」。
 
 ## 改动的分工
@@ -436,6 +463,7 @@ node packages/sdk/test/test-sdk-transport.mjs            # 49 项，采集层：
 node skills/zzz-stats/test/test-render-contract.mjs   # 25 项，渲染层：Map/对象入参产物一致 + 采集/渲染两层目录边界
 node skills/zzz-stats/test/test-core-pure.mjs         # 47 项，core.js 纯度 + 转换规则 + 面板已删 + 图标资产
 node skills/zzz-stats/test/test-report-browser.mjs    # 37 项，需要 chrome；产物内嵌的 report 与 Node 口径逐字段相同
+node skills/zzz-stats/test/test-icon-modes.mjs        # 13 项，图标取法：默认 cdn / 显式 inline，引用处数一致且无悬空 key
 ```
 
 `test-report-browser.mjs` 默认用 `file://` 打开产物，**不需要起静态服务**；

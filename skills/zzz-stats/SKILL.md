@@ -141,9 +141,18 @@ node "$SKILL_DIR/scripts/build-report.mjs" --cwd "$WORK_DIR" \
 
 不传 `--data` 时，脚本只扫描工作目录的 `output/*/data/index.json`：恰好一份才自动使用；多份或没有都报错，不会读其他目录兜底。
 
-默认产物为 `output/<账号名>/report.html`。报表由 `@atian25/zzz-stats-report` 的 React 组件生成，数据、React、ECharts 和图标已内嵌，HTML 可单独打开，不需要网络或附带资源目录。构建失败或有校验告警时先排查，不把坏报表交付给用户。
+默认产物为 `output/<账号名>/report.html`。报表由 `@atian25/zzz-stats-report` 的 React 组件生成，数据、React 和 ECharts 内嵌在 HTML 里；**图标默认引用米哈游 CDN 的外链**（来自数据本身的 icon 字段），所以产物约 1.4 MB、打开时需要联网看图。
 
-如果构建提示缺图，可运行 `node "$SKILL_DIR/scripts/sync-icons.mjs" --cwd "$WORK_DIR" --data "output/<账号名>/data"`；该步骤需要 Pillow，图标缓存写入 skill 资源目录。目录不可写或下载失败时说明限制，不替换用户数据。
+两种交付姿势，**按用户要不要「发出去」来选**：
+
+| 场景 | 命令 | 产物 | 图标 |
+|---|---|---|---|
+| 当场看（本地服务、宿主内嵌、看一次就关） | 默认，不加参数 | ~1.4 MB | CDN 外链，需联网 |
+| 要单独发送 / 离线留存 / 当附件 | 加 `--inline-icons` | ~2.3 MB | base64 内嵌，真正自包含 |
+
+用户说「发给我」「要能离线看」「发给别人」时用 `--inline-icons`；否则用默认，别不加区分地内联那一份 base64。交付时说明当前是哪一种——**没内嵌的产物断网会看不到图**，这点要讲清楚，不要让用户以为拿去就能离线用。
+
+`--inline-icons` 下如果构建提示缺图，运行 `node "$SKILL_DIR/scripts/sync-icons.mjs" --cwd "$WORK_DIR" --data "output/<账号名>/data"` 补齐；该步骤需要 Pillow，图标缓存写入 skill 资源目录。默认的 CDN 模式不需要这一步。目录不可写或下载失败时说明限制，不替换用户数据。
 
 角色属性（属性 / 特性 / 阵营 / 稀有度）与专武映射不在抽卡数据里，需要时用 `node "$SKILL_DIR/scripts/fetch-wiki-meta.mjs" --cwd "$WORK_DIR" --data "output/<账号名>/data" --out wiki-meta.json` 从米游社 wiki 现抓。该脚本只联网、不写 skill 目录；wiki 不含游戏内 `item_id`，所以用名字与数据集 join，对不上的会列在 `unmatched` 里（不猜）。三点限制要说清：一是**虚狩没有可靠字段**（wiki 词条正文需登录态，`summary` 关键词只能零星命中），不要把它当权威数据交付；二是 wiki 给的是立绘大图，不是抽卡接口那种方形头像，不能直接替换图标缓存；三是两边译名可能不一致（如「星韵流彩」与「星韵流转」），这类只能人工确认。
 

@@ -39,11 +39,39 @@ for (const hash of hashes) {
   const actual = createHash('sha1').update(readFileSync(urlMode.iconFiles[hash])).digest('hex').slice(0, 16);
   assert.equal(actual, hash, '磁盘文件内容必须与 hash 一致');
 }
-assert.equal(prepareReport({ files: baseline }).iconFiles, undefined, '不传 iconUrls 时保持内联、不返回 iconFiles');
-assert.ok(JSON.stringify(prepareReport({ files: baseline }).report.icons).includes('base64'), '默认仍是内联 base64（单文件 HTML 需要）');
+assert.equal(prepareReport({ files: baseline }).iconFiles, undefined, '不传 iconUrls 时不返回 iconFiles（没有本地文件要宿主托管）');
+/*
+ * 默认已经不是内联了：图标直接用数据里自带的 CDN URL。
+ * 内联只在「要把 HTML 单独发出去」时显式要求（`icons: 'inline'`）。
+ * 两条都要断言，否则「默认模式被悄悄改回去」不会有人发现。
+ */
+{
+  const dflt = prepareReport({ files: baseline }).report.icons;
+  assert.ok(JSON.stringify(dflt).startsWith('{"avatars/') || Object.keys(dflt).some(k => k.includes('/')),
+    '默认模式的 key 是 dir/id 形状');
+  assert.ok(!JSON.stringify(dflt).includes('base64'), '默认模式不得内联 base64');
+  assert.ok(Object.values(dflt).every(v => !v || String(v).startsWith('https://')), '默认模式的值是 CDN 外链');
+  const inlined = prepareReport({ files: baseline, icons: 'inline' }).report.icons;
+  assert.ok(JSON.stringify(inlined).includes('base64'), 'icons:"inline" 必须内联（导出/分享用）');
+}
+/*
+ * 白名单对**两种模式**都成立：cdn 不拼文件路径，但 item_id 会成为产物的 key，
+ * 非法值同样不能进产物。这条以前只挂在 inline 的 iconPath() 上，换默认模式就漏了。
+ */
+for (const mode of ['cdn', 'inline']) {
+  const files = structuredClone(baseline);
+  function replace(value) {
+    if (!value || typeof value !== 'object') return;
+    if ('item_id' in value) value.item_id = '../../../../etc/passwd';
+    for (const child of Object.values(value)) replace(child);
+  }
+  replace(files);
+  assert.throws(() => prepareReport({ files, icons: mode, logWarn() {} }), /非法图标标识/,
+    `icons:${mode} 也必须拒绝非法 item_id（读盘/建表之前）`);
+}
 const routeHash = path => /^([0-9a-f]{16})\.png$/.exec(path.slice('/api/icons/'.length))?.[1] ?? null;
 assert.equal(routeHash(`/api/icons/${hashes[0]}.png`), hashes[0]);
 for (const bad of ['/api/icons/../../etc/passwd', '/api/icons/x.png', '/api/icons/ABCDEF0123456789.png', `/api/icons/${hashes[0]}.jpg`, '/api/icons/']) {
   assert.equal(routeHash(bad), null, `图标路由必须拒绝 ${bad}`);
 }
-console.log('Icon URLs: content-addressed, host serves bytes; inline stays the default');
+console.log('Icon modes: cdn is the default, inline is explicit (export/share), host URLs content-addressed');
