@@ -470,7 +470,13 @@ async function execute(run) {
       },
       onProgress: (ev) => {
         if (ev.stage === 'login' && ev.status === 'qr-issued' && qrDataUrl) {
-          emit(run, 'qr', { dataUrl: qrDataUrl, ttlMs: ev.ttlMs });
+          /*
+           * issuedAt 是**服务器**记的签发时刻，不是发送时刻。
+           * 断线重连或关掉再进来时 SSE 会重放这条事件，客户端必须按
+           * `issuedAt + ttlMs` 算剩余时间 —— 否则旧码会被当成刚生成的新码，
+           * 倒计时回到满值，用户扫一个已经失效的码。
+           */
+          emit(run, 'qr', { dataUrl: qrDataUrl, ttlMs: ev.ttlMs, issuedAt: Date.now() });
           qrDataUrl = undefined;
           stage('二维码已生成，等待扫码');
         } else if (ev.stage === 'login' && ev.status === 'scanned') {

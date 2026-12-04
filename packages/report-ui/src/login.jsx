@@ -48,6 +48,11 @@ function projectEvent(event) {
     if (typeof d.dataUrl !== 'string' || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(d.dataUrl)) return null;
     data.dataUrl = d.dataUrl;
     data.ttlMs = Number.isFinite(d.ttlMs) && d.ttlMs > 0 ? d.ttlMs : undefined;
+    /*
+     * issuedAt 必须显式放行：这个函数是白名单投影，其它字段一律丢弃。
+     * 漏了它，重连/重进时就会退回「本地收到时刻 + TTL」，旧码被算成满倒计时。
+     */
+    data.issuedAt = Number.isFinite(d.issuedAt) && d.issuedAt > 0 ? d.issuedAt : undefined;
   } else if (event.type === 'account') {
     data.nickname = safeText(d.nickname);
     data.uid = safeText(d.uid);
@@ -248,6 +253,8 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, i
   }
   const [, tick] = useState(0);
   const active = useRef(null);
+  /* 关闭浮窗时保留的扫码会话；过期或续不上就丢弃。 */
+  const resume = useRef(null);
   const mounted = useRef(true);
   const complete = useRef(onComplete);
   complete.current = onComplete;
@@ -284,9 +291,19 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, i
     dispose();
     setState({ ...initialState(), sample: true, report: sampleReport, status: '示例报表' });
   }
-  /** 关掉浮窗/示例，回到落地页。不取消已经在跑的后端任务（那是 adapter 的事）。 */
+  /**
+   * 关掉浮窗/示例，回到落地页。
+   *
+   * 扫码不取消后端已发起的 run：服务端会继续等扫码，进度也都留在 run.events 里。
+   * 这里只退订前端事件流，把 runId 与二维码存进 resume；再次点开始时若码未过期，
+   * 直接续上原 run（SSE 重放历史事件），省掉一次「申请二维码」的往返。
+   */
   function closeFlow() {
+    const keep = active.current && !active.current.finished && active.current.runId
+      ? { runId: active.current.runId, qr: state.qr, masked: state.masked }
+      : null;
     dispose();
+    resume.current = keep;
     setState(initialState());
   }
 
@@ -363,7 +380,12 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, i
          * 这时不该把旧码重新露出来让人再扫一次，状态文案会说明发生了什么。
          */
         const revealed = s.masked && s.qr;
-        return { ...s, qr: { dataUrl: data.dataUrl, expiresAt: data.ttlMs ? Date.now() + data.ttlMs : null },
+        /*
+         * 优先用服务端的 issuedAt：SSE 重放旧事件时，按「本地收到时刻 + TTL」算
+         * 会让早已过期的码重新变成满倒计时。拿不到 issuedAt 才退回本地时间。
+         */
+        const issued = Number.isFinite(data.issuedAt) ? data.issuedAt : Date.now();
+        return { ...s, qr: { dataUrl: data.dataUrl, expiresAt: data.ttlMs ? issued + data.ttlMs : null },
                  masked: revealed ? s.masked : false, status: revealed ? s.status : '等待扫码' };
       });
       else if (type === 'account') update(run, s => ({ ...s, masked: true, status: '已登录并查到角色', account: { nickname: safeText(data.nickname), uid: safeText(data.uid) } }));
@@ -389,6 +411,34 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, i
         }).catch(error => { if (current(run)) fail(error?.message); });
       }
     };
+    /*
+     * 续上刚才关掉的那次扫码：码还没过期就直接重订阅原 run。
+     * SSE 会重放 qr/stage 事件，二维码与进度原样回来，因此不必再申请一张新码。
+     * 距过期不足 3 秒就当过期处理，免得刚显示就失效。
+     */
+    const kept = resume.current;
+    resume.current = null;
+    if (kept && (!kept.qr || !kept.qr.expiresAt || kept.qr.expiresAt > Date.now() + 3000)) {
+      run.runId = kept.runId;
+      run.starting = false;
+      setState({ ...initialState(), started: true, busy: !kept.masked, qr: kept.qr ?? null, masked: Boolean(kept.masked),
+                 status: kept.masked ? '已登录并查到角色' : '等待扫码' });
+      try {
+        const stop = adapter.subscribe(run.runId, receive, connection => {
+          if (!current(run) || run.finished) return;
+          update(run, s => ({ ...s, connection: ['connected', 'reconnecting', 'invalid-event'].includes(connection) ? connection : '' }));
+        });
+        if (typeof stop !== 'function') throw new Error('采集适配器没有提供取消订阅方法');
+        run.unsubscribe = stop;
+        if (run.stopRequested || !current(run)) closeSubscription(run);
+        return;
+      } catch {
+        // 续不上就安静地开新 run，不把用户卡在这里
+        dispose();
+        active.current = run;
+        setState({ ...initialState(), started: true, busy: true, status: '正在申请二维码…' });
+      }
+    }
     try {
       const result = await adapter.start({ signal: run.controller.signal });
       if (!current(run)) return;
