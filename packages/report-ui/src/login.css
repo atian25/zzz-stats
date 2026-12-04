@@ -305,12 +305,20 @@
 .zzz-login-invite {
   display: flex;
   align-items: center;
-  gap: 22px;
+  justify-content: center;
+  /*
+   * 内容收窄 + 居中：整条卡片满宽，但里面的头像/文案/CTA 聚在中间，
+   * 免得文案与按钮之间空出一大片（按钮看着像孤零零挂在右边）。
+   */
+  gap: 26px;
   width: 100%;
-  padding: 22px 24px;
+  max-width: 860px;
+  margin-inline: auto;
+  padding: 22px 26px;
   border-radius: 14px;
   background: rgba(255, 255, 255, .035);
   text-align: left;
+  box-sizing: border-box;
 }
 
 .zzz-login-invite-agent {
@@ -359,7 +367,18 @@
   gap: 8px;
   flex: 0 0 auto;
 }
-.zzz-login-invite-actions .zzz-login-button.zzz-login-primary { padding: 12px 22px; }
+/*
+ * 主 CTA 是这张卡片的落点，视觉权重要压过周围的灰字。
+ * 相对基础按钮放大约 20% 宽、15% 高，文字与图标同步放大；
+ * 仍然用实体黄色 + 8px 圆角，不加渐变/阴影/发光。
+ */
+.zzz-login-invite-actions .zzz-login-button.zzz-login-primary {
+  padding: 15px 30px;
+  font-size: 16.5px;
+  min-height: 52px;
+  gap: 10px;
+}
+.zzz-login-invite-actions .zzz-login-button.zzz-login-primary svg { width: 18px; height: 18px; }
 
 /*
  * 轮播控件一行：‹  ● ● ● [随机] ● ● ●  ›
@@ -386,19 +405,20 @@
 }
 .zzz-login-arrow:hover { color: var(--zzz-login-ink); background: rgba(255, 255, 255, .07); }
 
+/* 辅助操作：无背景的黄色图标，比 CTA 再低一档 */
 .zzz-login-shuffle {
   appearance: none;
-  width: 34px; height: 34px;
+  width: 26px; height: 26px;
   display: grid; place-items: center;
   padding: 0;
-  border: 0; border-radius: 50%;
-  background: var(--zzz-login-accent);
-  color: #16161a;
+  border: 0; border-radius: 0;
+  background: none;
+  color: var(--zzz-login-accent);
   cursor: pointer;
-  transition: transform .15s ease, box-shadow .15s ease;
+  transition: transform .15s ease, opacity .15s ease;
 }
-.zzz-login-shuffle:hover { transform: scale(1.06); box-shadow: 0 0 0 4px rgba(245, 192, 74, .16); }
-.zzz-login-shuffle:active { transform: scale(.97); }
+.zzz-login-shuffle:hover { transform: scale(1.12); }
+.zzz-login-shuffle:active { transform: scale(.94); }
 .zzz-login-shuffle svg { flex: 0 0 auto; }
 
 /*
