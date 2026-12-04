@@ -214,13 +214,32 @@
   text-align: center;
 }
 
-/* ---- 档案预览区：紧跟 hero，省掉卡片外框与页脚 ---- */
-.zzz-login-archive { margin-top: 14px; }
+/*
+ * 档案预览区：与上面的宣传文案之间加一道分割线。
+ *
+ * 这条线不只是装饰——下面是**示例数据**的截图，不划线时它跟着 Hero
+ * 一起读，容易被当成「这就是你的数据」。线 + 更大间距把它划分成独立区块。
+ */
+.zzz-login-archive {
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 1px solid var(--zzz-login-edge);
+  position: relative;
+}
+
+/* 线左端压一小段强调色，比整条灰线更像 ZZZ 的工业风标签 */
+.zzz-login-archive::before {
+  content: "";
+  position: absolute;
+  top: -1px; left: 0;
+  width: 56px; height: 2px;
+  background: var(--zzz-login-accent);
+}
 
 .zzz-login-archive-head {
   display: flex; align-items: baseline; justify-content: space-between;
   gap: 16px; flex-wrap: wrap;
-  margin-bottom: 8px;
+  margin-bottom: 12px;
 }
 
 .zzz-login-archive h2 {
@@ -276,8 +295,8 @@
   .zzz-login-body { font-size: 13px; line-height: 1.68; }
   .zzz-login-actions { gap: 10px; margin-top: 16px; }
   .zzz-login-button.zzz-login-primary, .zzz-login-button.zzz-login-secondary { font-size: 14px; padding: 11px 16px; }
-  .zzz-login-archive { margin-top: 22px; }
-  .zzz-login-archive-img { max-height: 30vh; }
+  .zzz-login-archive { margin-top: 24px; padding-top: 18px; }
+  .zzz-login-archive::before { width: 40px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
