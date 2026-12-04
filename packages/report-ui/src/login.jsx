@@ -1,7 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ZzzReport } from './index.jsx';
-import { pickAgents } from './agents.js';
 import './login.css';
+
+/**
+ * 圆点只显示当前索引附近的一窗，避免 24 位排成一条线。
+ *
+ * **始终返回固定 7 个**（不够时从另一侧补齐），并且索引连续：
+ * 数量一变整条点带宽度就跳，配合选中点的宽度过渡会看出「抖动」。
+ * 固定数量 + 固定间距，点带宽度恒定，只有高亮在移动。
+ */
+const DOT_WINDOW = 7;
+function windowIndexes(total, current) {
+  if (total <= DOT_WINDOW) return Array.from({ length: total }, (_, i) => i);
+  let start = current - Math.floor(DOT_WINDOW / 2);
+  start = Math.max(0, Math.min(start, total - DOT_WINDOW));
+  return Array.from({ length: DOT_WINDOW }, (_, i) => start + i);
+}
 
 const PRESCAN_STAGES = new Set(['申请二维码', '二维码已生成，等待扫码']);
 const EVENT_TYPES = new Set(['stage', 'log', 'qr', 'account', 'done', 'error', 'cancelled']);
@@ -76,10 +90,10 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
    * 只有刷新页面才重新抽——「这次遇到谁」的惊喜感靠刷新获得。
    */
   /*
-   * 每次进页面抽 5–6 位，默认随机展示其中一位。
-   * useMemo 空依赖：一次会话内稳定，重新渲染不换人；换人靠刷新页面。
+   * 全部代理人都在轮播里（不再抽样）——每个角色都有机会出现，
+   * 想找谁就点圆点或箭头翻过去，而不是「这次没抽到他」。
    */
-  const agents = useMemo(() => pickAgents(agentPool, 6), []);
+  const agents = useMemo(() => (agentPool ?? []).slice(), []);
   const [demoIndex, setDemoIndex] = useState(0);
   const DEMO = demoImages ?? [];
   /*
@@ -94,6 +108,16 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
    */
   const [manual, setManual] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const go = delta => setAgentIndex(i => (i + delta + agents.length) % agents.length);
+  /** 随机通讯：从当前这位之外随机挑一位，避免点了没反应（原地不动）。 */
+  const shuffle = () => {
+    setManual(true);
+    if (agents.length < 2) return;
+    setAgentIndex(i => {
+      const pool = agents.map((_, k) => k).filter(k => k !== i);
+      return pool[Math.floor(Math.random() * pool.length)];
+    });
+  };
   useEffect(() => {
     if (manual || hovered || agents.length < 2) return undefined;
     const timer = setInterval(() => setAgentIndex(i => (i + 1) % agents.length), 5000);
@@ -138,17 +162,34 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
             </button>
           </div>
         </div>
-        {agents.length > 1 && <div className="zzz-login-dots" role="tablist" aria-label="切换代理人">
-          {agents.map((a, i) => <button
-            key={a.name}
-            type="button"
-            role="tab"
-            aria-selected={i === agentIndex}
-            aria-label={a.name}
-            data-testid="agent-dot"
-            className={`zzz-login-dot${i === agentIndex ? ' zzz-login-dot-on' : ''}`}
-            onClick={() => { setManual(true); setAgentIndex(i); }}
-          />)}
+        {/*
+         * 轮播控件：左右箭头 + 一窗圆点 + 随机通讯。
+         * 角色有 24 位，全画出来会排成一条点线；只显示当前附近的几个，
+         * 让「还有更多」这件事靠箭头和两侧的省略点表达。
+         */}
+        {agents.length > 1 && <div className="zzz-login-nav">
+          <button className="zzz-login-arrow" type="button" data-testid="agent-prev" aria-label="上一位"
+            onClick={() => { setManual(true); go(-1); }}>‹</button>
+          <div className="zzz-login-dots" role="tablist" aria-label="切换代理人">
+            {windowIndexes(agents.length, agentIndex).map(i => (
+              <button
+                key={agents[i].name}
+                type="button"
+                role="tab"
+                aria-selected={i === agentIndex}
+                aria-label={agents[i].name}
+                data-testid="agent-dot"
+                className={`zzz-login-dot${i === agentIndex ? ' zzz-login-dot-on' : ' zzz-login-dot-off'}`}
+                onClick={() => { setManual(true); setAgentIndex(i); }}
+              />
+            ))}
+          </div>
+          <button className="zzz-login-arrow" type="button" data-testid="agent-next" aria-label="下一位"
+            onClick={() => { setManual(true); go(1); }}>›</button>
+          <button className="zzz-login-shuffle" type="button" data-testid="agent-shuffle" onClick={shuffle}>
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 4.5h2.6c1 0 1.6.5 2.1 1.2l2.6 4.6c.5.7 1.1 1.2 2.1 1.2H14"/><path d="M2 11.5h2.6c1 0 1.6-.5 2.1-1.2"/><path d="M9.8 5.7c.5-.7 1.1-1.2 2.1-1.2H14"/><path d="m12 2.6 2 1.9-2 1.9M12 9.6l2 1.9-2 1.9"/></svg>
+            随机通讯
+          </button>
         </div>}
       </div>
       <section className="zzz-login-archive">
