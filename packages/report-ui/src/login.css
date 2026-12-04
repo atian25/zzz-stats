@@ -35,10 +35,105 @@
  */
 .zzz-login-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 0; }
 .zzz-login-actions .zzz-login-primary { flex: 0 1 auto; }
-.zzz-login-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; }
-.zzz-login-heading h2 { margin: 0; font-size: 22px; overflow-wrap: anywhere; }
-.zzz-login-qrbox { text-align: center; margin-inline: auto; max-width: 360px; }
-.zzz-login-qrwrap { position: relative; width: min(100%, 320px); aspect-ratio: 1; margin-inline: auto; overflow: hidden; border-radius: 12px; background: #fff; }
+/*
+ * 扫码浮窗：盖在 Landing 上，背景虚化但仍是同一个页面。
+ * 早先扫码是整页替换，视觉上像跳走了，也丢掉了上下文。
+ */
+.zzz-login-dialog-backdrop {
+  position: fixed; inset: 0;
+  background: rgba(10, 10, 13, .72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  z-index: 40;
+}
+
+.zzz-login-dialog {
+  position: fixed;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 41;
+  width: min(calc(100vw - 32px), 460px);
+  max-height: min(calc(100vh - 48px), 760px);
+  display: flex; flex-direction: column;
+  border: 1px solid var(--zzz-login-edge);
+  border-radius: 14px;
+  background: #1a1a20;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .6);
+  overflow: hidden;
+}
+
+/* 顶部一条强调色，和 Landing 的主按钮呼应 */
+.zzz-login-dialog::before {
+  content: "";
+  position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: var(--zzz-login-accent);
+}
+
+.zzz-login-dialog-body {
+  padding: 22px 24px 24px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #3a3a45 transparent;
+}
+
+.zzz-login-heading {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 14px; flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.zzz-login-heading-text { min-width: 0; }
+
+.zzz-login-dialog-tag {
+  margin: 0 0 5px;
+  color: var(--zzz-login-accent);
+  font-family: var(--zzz-login-mono, ui-monospace, monospace);
+  font-size: 10.5px; font-weight: 700;
+  letter-spacing: .2em;
+}
+
+.zzz-login-heading h2 { margin: 0; font-size: 19px; line-height: 1.35; overflow-wrap: anywhere; }
+
+.zzz-login-dialog-tools { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+.zzz-login-button.zzz-login-ghost {
+  padding: 7px 12px;
+  min-height: 0;
+  border-radius: 6px;
+  border: 1px solid var(--zzz-login-edge);
+  background: transparent;
+  color: var(--zzz-login-dim);
+  font-size: 12.5px; font-weight: 600;
+}
+.zzz-login-button.zzz-login-ghost:hover:not(:disabled) { border-color: var(--zzz-login-accent); color: var(--zzz-login-ink); }
+
+.zzz-login-dialog-close {
+  appearance: none;
+  width: 28px; height: 28px;
+  display: grid; place-items: center;
+  border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--zzz-login-dim);
+  font-size: 19px; line-height: 1; cursor: pointer;
+}
+.zzz-login-dialog-close:hover:not(:disabled) { background: rgba(255, 255, 255, .06); color: var(--zzz-login-ink); }
+.zzz-login-dialog-close:disabled { opacity: .4; cursor: default; }
+
+.zzz-login-dialog-main { display: flex; flex-direction: column; gap: 14px; }
+
+/* 还没拿到二维码时给一个等待态，而不是一片空白 */
+.zzz-login-dialog-pending {
+  display: flex; align-items: center; gap: 12px;
+  padding: 22px 4px;
+  color: var(--zzz-login-dim); font-size: 14px;
+}
+.zzz-login-dialog-pending p { margin: 0; }
+
+.zzz-login-dialog-log { border-top: 1px solid var(--zzz-login-edge); padding-top: 10px; }
+.zzz-login-dialog-log .zzz-login-progress { width: auto; margin: 0; padding: 0; }
+.zzz-login-dialog-log .zzz-login-events li { font-size: 13px; padding: 6px 0; }
+
+.zzz-login-qrbox { text-align: center; margin-inline: auto; max-width: 300px; }
+.zzz-login-qrwrap { position: relative; width: min(100%, 280px); aspect-ratio: 1; margin-inline: auto; overflow: hidden; border-radius: 10px; background: #fff; }
 .zzz-login-qr { display: block; width: 100%; height: auto; aspect-ratio: 1; }
 .zzz-login-masked .zzz-login-qr { filter: blur(5px) brightness(.35); opacity: .3; }
 .zzz-login-mask { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; background: rgba(22, 22, 26, .8); color: #fff; }
@@ -283,6 +378,16 @@
   .zzz-login-portrait { aspect-ratio: 1 / 1.15; border-radius: 12px; }
   .zzz-login-portrait-label { font-size: 9px; letter-spacing: .2em; }
   .zzz-login-bubble { font-size: 11px; }
+}
+
+@media (max-width: 520px) {
+  .zzz-login-heading { align-items: flex-start; gap: 10px; }
+  .zzz-login-heading-text { flex: 1 1 100%; }
+  .zzz-login-dialog-tools { margin-left: auto; }
+  .zzz-login-dialog-body { padding: 18px 16px 20px; }
+  .zzz-login-dialog { width: calc(100vw - 24px); max-height: calc(100vh - 32px); }
+  .zzz-login-qrbox { max-width: 260px; }
+  .zzz-login-dialog-log .zzz-login-events li { font-size: 12px; }
 }
 
 @media (max-width: 560px) {

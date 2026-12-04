@@ -43,12 +43,12 @@ function projectEvent(event) {
 }
 
 /** Presentational only: callbacks, QR and countdown are supplied by the host. */
-export function LoginPanel({ qr = null, countdown = null, masked = false, status = '等待扫码', busy = false, error = '', started = false, introImage = null, sampleReport = null, onStart, onReissue, onRestart, onSample }) {
+export function LoginPanel({ qr = null, countdown = null, masked = false, status = '等待扫码', busy = false, error = '', started = false, introImage = null, sampleReport = null, events = [], connection = '', onStart, onReissue, onRestart, onClose, onSample }) {
   const label = safeText(status, '正在处理…');
   const message = safeText(error, error ? '操作失败，请重新开始' : '');
   const source = typeof qr?.dataUrl === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(qr.dataUrl) ? qr.dataUrl : null;
   return <section className="zzz-login zzz-login-panel" data-testid="login-panel">
-    {!started ? <div className="zzz-login-intro">
+    <div className="zzz-login-intro">
       {/*
        * Landing：左边是代理人发来的通讯，右边是立绘。
        * 文案只讲「我们还记得那次相遇」，不介绍功能——功能由下面的档案预览自己说。
@@ -90,26 +90,52 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
          */}
         {introImage && <img className="zzz-login-archive-img" src={introImage} alt="调频档案预览：抽卡总览与抽卡详情" loading="eager" decoding="async"/>}
       </section>
-    </div> : <>
-      <header className="zzz-login-heading"><h2 role="status" aria-live="polite">{label}</h2>
-        <button className="zzz-login-button" type="button" onClick={onRestart} disabled={!onRestart}>重新开始</button>
-      </header>
-      {source && <div className="zzz-login-qrbox" data-testid="qr-box">
-        <div className={`zzz-login-qrwrap${masked ? ' zzz-login-masked' : ''}`} data-testid="qr-wrap">
-          <img className="zzz-login-qr" src={source} alt={masked ? '已停止使用的登录二维码' : '米游社登录二维码'} width="320" height="320"/>
-          {masked && <div className="zzz-login-mask" role="status" aria-live="polite">
-            {busy && <span className="zzz-login-spinner" aria-hidden="true"/>}
-            <p>{MASK_TEXT[label] || label}</p>
-          </div>}
-        </div>
-        {!masked && <>
-          {Number.isFinite(countdown) && <p className={`zzz-login-countdown${countdown <= 0 ? ' zzz-login-expired' : ''}`} data-testid="qr-countdown">
-            {countdown > 0 ? `二维码有效期剩余 ${Math.ceil(countdown)} 秒` : '二维码可能已失效，请换一张'}
-          </p>}
-          <button className="zzz-login-button" type="button" onClick={onReissue} disabled={!onReissue}>换一张二维码</button>
-        </>}
-      </div>}
+    </div>
+    {/* 扫码浮窗叠加在 Landing 之上：背景保留，关闭后原地回到宣传页。 */}
+    {started && <>
+      {/*
+       * 扫码/进度以**浮窗**呈现，盖在 Landing 之上：背景仍看得见，不像跳到另一个页面。
+       */}
+      <div className="zzz-login-dialog-backdrop" role="presentation" onClick={undefined}/>
+      <div className="zzz-login-dialog" role="dialog" aria-modal="true" aria-label="扫码同步调频记录">
+        <div className="zzz-login-dialog-body">
+          <header className="zzz-login-heading">
+            <div className="zzz-login-heading-text">
+              <p className="zzz-login-dialog-tag">SIGNAL LINK</p>
+              <h2 role="status" aria-live="polite">{label}</h2>
+            </div>
+            <div className="zzz-login-dialog-tools">
+              <button className="zzz-login-button zzz-login-ghost" type="button" onClick={onRestart} disabled={!onRestart}>重新开始</button>
+              <button className="zzz-login-dialog-close" type="button" onClick={onClose} disabled={!onClose} aria-label="关闭">×</button>
+            </div>
+          </header>
+          <div className={`zzz-login-dialog-main${source ? '' : ' zzz-login-dialog-waiting'}`}>
+            {source ? <div className="zzz-login-qrbox" data-testid="qr-box">
+              <div className={`zzz-login-qrwrap${masked ? ' zzz-login-masked' : ''}`} data-testid="qr-wrap">
+                <img className="zzz-login-qr" src={source} alt={masked ? '已停止使用的登录二维码' : '米游社登录二维码'} width="320" height="320"/>
+                {masked && <div className="zzz-login-mask" role="status" aria-live="polite">
+                  {busy && <span className="zzz-login-spinner" aria-hidden="true"/>}
+                  <p>{MASK_TEXT[label] || label}</p>
+                </div>}
+              </div>
+              {!masked && <>
+                {Number.isFinite(countdown) && <p className={`zzz-login-countdown${countdown <= 0 ? ' zzz-login-expired' : ''}`} data-testid="qr-countdown">
+                  {countdown > 0 ? `二维码有效期剩余 ${Math.ceil(countdown)} 秒` : '二维码可能已失效，请换一张'}
+                </p>}
+                <button className="zzz-login-button zzz-login-ghost" type="button" onClick={onReissue} disabled={!onReissue}>换一张二维码</button>
     </>}
+            </div> : <div className="zzz-login-dialog-pending">
+              <span className="zzz-login-spinner" aria-hidden="true"/>
+              <p>{label}</p>
+            </div>}
+            {events.length > 0 && <div className="zzz-login-dialog-log">
+              <CollectionStatus events={events} connection={connection}/>
+            </div>}
+          </div>
+        </div>
+      </div>
+    </>}
+
     {message && <p className="zzz-login-error" role="alert">失败：{message}</p>}
   </section>;
 }
@@ -203,7 +229,9 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, i
     dispose();
     setState({ ...initialState(), sample: true, report: sampleReport, status: '示例报表' });
   }
-  function exitSample() {
+  /** 关掉浮窗/示例，回到落地页。不取消已经在跑的后端任务（那是 adapter 的事）。 */
+  function closeFlow() {
+    dispose();
     setState(initialState());
   }
 
@@ -283,7 +311,7 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, i
    * 宿主自绘报表（renderReport）时也保留这个入口。
    */
   const actionButton = state.sample
-    ? <button className="head-action" data-testid="exit-sample" type="button" onClick={exitSample}>返回扫码</button>
+    ? <button className="head-action" data-testid="exit-sample" type="button" onClick={closeFlow}>返回扫码</button>
     : <button className="head-action" data-testid="recollect" type="button" onClick={begin}>重新采集</button>;
   if (state.report) return <div className="zzz-login zzz-login-app" data-testid="zzz-stats-app" data-sample={state.sample || undefined}>
     {renderReport
@@ -291,7 +319,6 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, i
       : <ZzzReport key={state.sample ? 'sample' : state.runId} report={state.report} actions={actionButton}/>}
   </div>;
   return <div className="zzz-login zzz-login-app" data-testid="zzz-stats-app">
-    <LoginPanel {...{ qr: state.qr, countdown, masked: state.masked, status: state.status, busy: state.busy, error: state.error, started: state.started }} onStart={begin} onReissue={active.current?.starting ? undefined : begin} onRestart={active.current?.starting ? undefined : begin} onSample={sampleReport ? showSample : undefined} introImage={introImage} sampleReport={sampleReport}/>
-    {state.started && <CollectionStatus events={state.events} connection={state.connection}/>}
+    <LoginPanel {...{ qr: state.qr, countdown, masked: state.masked, status: state.status, busy: state.busy, error: state.error, started: state.started, events: state.events, connection: state.connection }} onStart={begin} onReissue={active.current?.starting ? undefined : begin} onRestart={active.current?.starting ? undefined : begin} onClose={closeFlow} onSample={sampleReport ? showSample : undefined} introImage={introImage} sampleReport={sampleReport}/>
   </div>;
 }
