@@ -82,7 +82,11 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
   const agents = useMemo(() => pickAgents(agentPool, 6), []);
   const [demoIndex, setDemoIndex] = useState(0);
   const DEMO = demoImages ?? [];
-  const [agentIndex, setAgentIndex] = useState(() => (agents.length ? Math.floor(Math.random() * agents.length) : 0));
+  /*
+   * 首屏固定展示第 0 位（薇薇安）——她是这套页面的主角，随机到别人会让人觉得「主角没出现」。
+   * 自动轮播会在 5 秒后自然换到下一位，随机感依然在。
+   */
+  const [agentIndex, setAgentIndex] = useState(0);
   /*
    * 自动轮播：默认每 5 秒换一位，让「每次看到的人」有变化。
    * 用户手动点过圆点就停下——那是他的选择，不该被抢走。

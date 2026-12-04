@@ -337,18 +337,19 @@
 .zzz-login-invite-copy { flex: 1 1 auto; min-width: 0; animation: zzz-login-fade .22s ease-out; }
 /* 问候语是邀请条的主角，明显大于下面两行叙述 */
 .zzz-login-invite-greeting {
-  margin: 0 0 10px;
+  margin: 0 0 12px;
   color: var(--zzz-login-ink);
-  font-size: clamp(20px, 2.1vw, 26px);
+  /* 邀请条的主角：接近主标题量级，下面两行是配文 */
+  font-size: clamp(24px, 2.9vw, 34px);
   font-weight: 800;
-  line-height: 1.25;
-  letter-spacing: -.01em;
+  line-height: 1.22;
+  letter-spacing: -.015em;
 }
 .zzz-login-invite-line {
   margin: 0 0 5px;
   color: var(--zzz-login-dim);
-  font-size: 14px;
-  line-height: 1.65;
+  font-size: 15px;
+  line-height: 1.7;
 }
 .zzz-login-invite-line:last-child { margin-bottom: 0; }
 .zzz-login-highlight { color: var(--zzz-login-accent) !important; font-weight: 600; }

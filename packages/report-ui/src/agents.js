@@ -6,12 +6,18 @@
  * 这样文案与名单是**数据**，改字不用动组件；头像走静态 URL，不内嵌。
  */
 
-/** 加权、不放回地抽 count 位。不做持久化 —— 要的就是「这次随到谁」的新鲜感。 */
+/**
+ * 加权、不放回地抽 count 位。不做持久化 —— 要的就是「这次随到谁」的新鲜感。
+ *
+ * `pinned: true` 的角色**必定入选且排在最前**（目前是薇薇安）：
+ * 从 24 位里随机取 6 位时她只有 25% 会露面，而她是这套页面的主角。
+ */
 export function pickAgents(config, count = 6) {
-  const rest = (config ?? []).slice();
-  const picked = [];
-  const n = Math.min(count, rest.length);
-  while (picked.length < n) {
+  const pinned = (config ?? []).filter(a => a.pinned);
+  const rest = (config ?? []).filter(a => !a.pinned);
+  const picked = pinned.slice(0, count);
+  const target = Math.min(count, pinned.length + rest.length);
+  while (picked.length < target && rest.length > 0) {
     const total = rest.reduce((sum, a) => sum + (a.weight ?? 1), 0);
     let r = Math.random() * total;
     let idx = rest.length - 1;
