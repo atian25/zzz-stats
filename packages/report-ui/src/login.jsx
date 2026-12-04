@@ -43,7 +43,7 @@ function projectEvent(event) {
 }
 
 /** Presentational only: callbacks, QR and countdown are supplied by the host. */
-export function LoginPanel({ qr = null, countdown = null, masked = false, status = '等待扫码', busy = false, error = '', started = false, introImage = null, onStart, onReissue, onRestart, onSample }) {
+export function LoginPanel({ qr = null, countdown = null, masked = false, status = '等待扫码', busy = false, error = '', started = false, introImage = null, sampleReport = null, onStart, onReissue, onRestart, onSample }) {
   const label = safeText(status, '正在处理…');
   const message = safeText(error, error ? '操作失败，请重新开始' : '');
   const source = typeof qr?.dataUrl === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(qr.dataUrl) ? qr.dataUrl : null;
@@ -66,7 +66,6 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
             </button>
             {onSample && <button className="zzz-login-button zzz-login-secondary" type="button" onClick={onSample} data-testid="view-sample">偷看其他绳匠的档案</button>}
           </div>
-          <p className="zzz-login-hint">扫码同步调频记录</p>
         </div>
         {/*
          * 立绘位：真图未接入，用同尺寸的圆角占位卡占住版面。
@@ -84,7 +83,12 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
           <h2>那些与你相遇的瞬间</h2>
           <span className="zzz-login-archive-tag">SIGNAL SEARCH ARCHIVE</span>
         </header>
-        {introImage && <img className="zzz-login-archive-img" src={introImage} alt="调频档案预览：称号、每 UP 抽数与版本趋势" width="860" height="448" loading="eager" decoding="async"/>}
+        {/*
+         * 静态预览图，取自 README 的预览截图（高分辨率，按 2x 出图）。
+         * 早先试过直接渲染真实报表组件，更清晰也能滚，但嵌在首屏里高度不好控制，
+         * 而且多一份 ECharts 实例；宣传页只需要「看得出长什么样」，用图更稳。
+         */}
+        {introImage && <img className="zzz-login-archive-img" src={introImage} alt="调频档案预览：抽卡总览与抽卡详情" loading="eager" decoding="async"/>}
       </section>
     </div> : <>
       <header className="zzz-login-heading"><h2 role="status" aria-live="polite">{label}</h2>
@@ -287,7 +291,7 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, i
       : <ZzzReport key={state.sample ? 'sample' : state.runId} report={state.report} actions={actionButton}/>}
   </div>;
   return <div className="zzz-login zzz-login-app" data-testid="zzz-stats-app">
-    <LoginPanel {...{ qr: state.qr, countdown, masked: state.masked, status: state.status, busy: state.busy, error: state.error, started: state.started }} onStart={begin} onReissue={active.current?.starting ? undefined : begin} onRestart={active.current?.starting ? undefined : begin} onSample={sampleReport ? showSample : undefined} introImage={introImage}/>
+    <LoginPanel {...{ qr: state.qr, countdown, masked: state.masked, status: state.status, busy: state.busy, error: state.error, started: state.started }} onStart={begin} onReissue={active.current?.starting ? undefined : begin} onRestart={active.current?.starting ? undefined : begin} onSample={sampleReport ? showSample : undefined} introImage={introImage} sampleReport={sampleReport}/>
     {state.started && <CollectionStatus events={state.events} connection={state.connection}/>}
   </div>;
 }
