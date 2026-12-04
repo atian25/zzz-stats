@@ -107,8 +107,12 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
        * 三个元素像「一个代理人递来的邀请」，而不是三个组件拼在一起。
        */}
       <div className="zzz-login-hero">
-        <p className="zzz-login-eyebrow">ZENLESS ZONE ZERO<span className="zzz-login-eyebrow-sep">/</span><span className="zzz-login-eyebrow-sub">绳匠专属调频档案</span></p>
-        <h1>法厄同大人，久等啦！</h1>
+        {/*
+         * 标题分三级：品牌行 → 页面主题（最大）→ 代理人问候（在邀请条里）。
+         * 问候语下放到邀请条，因为它随代理人变；标题固定不变，读起来更像活动主视觉。
+         */}
+        <p className="zzz-login-eyebrow">ZENLESS ZONE ZERO</p>
+        <h1>绳匠专属调频档案</h1>
         <div className="zzz-login-invite" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
           {/*
            * key 挂在**容器**上，不是 img 上：key 只在自己那一层被比较，
@@ -125,7 +129,7 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
           </div>
           <div className="zzz-login-invite-actions">
             <button className="zzz-login-button zzz-login-primary" data-testid="start-scan" type="button" onClick={onStart} disabled={busy || !onStart}>
-              <svg className="zzz-login-scan-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M2 5.5V3.2A1.2 1.2 0 0 1 3.2 2h2.3M10.5 2h2.3A1.2 1.2 0 0 1 14 3.2v2.3M14 10.5v2.3a1.2 1.2 0 0 1-1.2 1.2h-2.3M5.5 14H3.2A1.2 1.2 0 0 1 2 12.8v-2.3"/><path d="M2 8h12"/></svg>
+              <svg className="zzz-login-scan-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M2.4 5.6V3.6a1.2 1.2 0 0 1 1.2-1.2h2M10.4 2.4h2a1.2 1.2 0 0 1 1.2 1.2v2M13.6 10.4v2a1.2 1.2 0 0 1-1.2 1.2h-2M5.6 13.6h-2a1.2 1.2 0 0 1-1.2-1.2v-2"/><rect x="6.1" y="6.1" width="3.8" height="3.8" rx=".9"/></svg>
               开启我的调频档案
             </button>
           </div>
