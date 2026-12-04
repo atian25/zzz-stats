@@ -821,9 +821,41 @@ a{color:#3d5ad4}
 
 // ---------------------------------------------------------------- 路由
 
+/**
+ * 首页示例报表：读仓库自带的脱敏 fixtures（`fixtures/baseline`）算一份 report。
+ *
+ * 只在首次请求时算一次并缓存 —— 它是**只读的发布资产**，不像账号数据那样每次现读：
+ * 内容随仓库变化才需要重启，跟「配置每次现读」不冲突。
+ * 缺目录、数据不完整或校验不过时返回 null，首页退化成只有扫码入口，不报错。
+ */
+let sampleReportCache;
+function readSampleReport() {
+  if (sampleReportCache !== undefined) return sampleReportCache;
+  sampleReportCache = null;
+  try {
+    const dir = join(REPO_DIR, 'fixtures', 'baseline');
+    if (!existsSync(dir)) return null;
+    const files = {};
+    for (const name of readdirSync(dir)) {
+      if (name.endsWith('.json')) files[name] = JSON.parse(readFileSync(join(dir, name), 'utf8'));
+    }
+    const { report, fatal } = prepareReport({ files, cfg: readCfg(), iconUrls: iconUrl, logWarn: () => {} });
+    if (fatal.length) return null;
+    sampleReportCache = report;
+    console.log('[zzz] 首页示例报表已就绪（fixtures/baseline）');
+  } catch (e) {
+    console.error('[zzz] 首页示例报表不可用：', redact(e?.message ?? e));
+  }
+  return sampleReportCache;
+}
+
 function readHomeHtml() {
-  // 每次构建同一套React登录组件；不缓存冻结首页或引入另一套UI。
-  return buildLoginPage();
+  /*
+   * 首页额外带一份示例报表，供「看示例报表」按钮直接演示——不登录、不发请求。
+   * 数据来自仓库自带的脱敏 fixtures（synthetic: true），与任何人的账号无关；
+   * 缺失时静默降级成「只有扫码入口」，不影响首页可用。
+   */
+  return buildLoginPage({ sampleReport: readSampleReport() });
 }
 
 const server = createServer((req, res) => {

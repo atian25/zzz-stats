@@ -27,6 +27,13 @@
 .zzz-login-button:focus-visible { outline: 2px solid var(--zzz-login-accent); outline-offset: 4px; }
 .zzz-login-button:disabled { opacity: .45; cursor: default; }
 .zzz-login-primary { background: var(--zzz-login-accent); border-color: var(--zzz-login-accent); color: #16161a; }
+
+/*
+ * 「开始扫码」是主操作，「看示例报表」是并排的次要入口。
+ * 用 flex + wrap 而不是固定 100%：窄屏两个按钮各占一行也不挤。
+ */
+.zzz-login-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+.zzz-login-actions .zzz-login-primary { flex: 0 1 auto; }
 .zzz-login-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; }
 .zzz-login-heading h2 { margin: 0; font-size: 22px; overflow-wrap: anywhere; }
 .zzz-login-qrbox { text-align: center; margin-inline: auto; max-width: 360px; }

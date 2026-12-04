@@ -43,7 +43,7 @@ function projectEvent(event) {
 }
 
 /** Presentational only: callbacks, QR and countdown are supplied by the host. */
-export function LoginPanel({ qr = null, countdown = null, masked = false, status = '等待扫码', busy = false, error = '', started = false, onStart, onReissue, onRestart }) {
+export function LoginPanel({ qr = null, countdown = null, masked = false, status = '等待扫码', busy = false, error = '', started = false, onStart, onReissue, onRestart, onSample }) {
   const label = safeText(status, '正在处理…');
   const message = safeText(error, error ? '操作失败，请重新开始' : '');
   const source = typeof qr?.dataUrl === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(qr.dataUrl) ? qr.dataUrl : null;
@@ -56,8 +56,12 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
         <strong>一眼看清你的调频记录</strong>
         <span>总抽数与 UP 统计 · 版本趋势 · 抽卡详情 · 代理人与专武汇总</span>
       </div>
-      <button className="zzz-login-button zzz-login-primary" type="button" onClick={onStart} disabled={busy || !onStart}>开始扫码</button>
-      <p className="zzz-login-fineprint">二维码仅在点击后申请。登录凭据由采集端管理，不交给报表组件；数据保留方式由宿主决定。</p>
+      <div className="zzz-login-actions">
+        <button className="zzz-login-button zzz-login-primary" type="button" onClick={onStart} disabled={busy || !onStart}>开始扫码</button>
+        {/* 先看示例再决定要不要扫码：不做登录、不发请求，纯本地演示。 */}
+        {onSample && <button className="zzz-login-button" type="button" onClick={onSample} data-testid="view-sample">看示例报表</button>}
+      </div>
+      <p className="zzz-login-fineprint">{onSample ? '示例数据是仓库自带的脱敏测试集，不读取任何人的账号。' : ''}二维码仅在点击后申请。登录凭据由采集端管理，不交给报表组件；数据保留方式由宿主决定。</p>
     </div> : <>
       <header className="zzz-login-heading"><h2 role="status" aria-live="polite">{label}</h2>
         <button className="zzz-login-button" type="button" onClick={onRestart} disabled={!onRestart}>重新开始</button>
@@ -105,7 +109,7 @@ export function CollectionStatus({ events = [], connection = '' }) {
   </section>;
 }
 
-const initialState = () => ({ started: false, status: '等待扫码', busy: false, error: '', qr: null, masked: false, events: [], connection: '', report: null, runId: null });
+const initialState = () => ({ started: false, status: '等待扫码', busy: false, error: '', qr: null, masked: false, events: [], connection: '', report: null, runId: null, sample: false });
 function closeSubscription(run) {
   run.stopRequested = true;
   const unsubscribe = run.unsubscribe;
@@ -118,8 +122,12 @@ function closeSubscription(run) {
  * -> unsubscribe; getReport(runId,{signal}) -> report.
  * onComplete(report,{runId}) runs once after retrieval. renderReport(report,
  * {runId}) may replace ZzzReport. No login or transport credentials are props.
+ *
+ * sampleReport (optional): an already-prepared report shown by the intro's
+ * 「看示例报表」button. It never touches the adapter, so nothing is logged in
+ * and nothing is fetched; the sample lives only in this component's state.
  */
-export function ZzzStatsApp({ adapter, onComplete, renderReport }) {
+export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport }) {
   const [state, setState] = useState(initialState);
   const [previousAdapter, setPreviousAdapter] = useState(() => adapter);
   if (previousAdapter !== adapter) {
@@ -154,6 +162,19 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport }) {
 
   const current = run => mounted.current && active.current === run && !run.controller.signal.aborted;
   const update = (run, fn) => { if (current(run)) setState(previous => current(run) ? fn(previous) : previous); };
+
+  /**
+   * 显示示例报表：只改本地 state，不碰 adapter。
+   * 先 dispose() 是为了让「正在扫码时点示例」也安全——否则后台 run 会继续跑。
+   */
+  function showSample() {
+    if (!sampleReport) return;
+    dispose();
+    setState({ ...initialState(), sample: true, report: sampleReport, status: '示例报表' });
+  }
+  function exitSample() {
+    setState(initialState());
+  }
 
   async function begin() {
     // A pending start has no QR to reissue. Guard rapid double-clicks without
@@ -225,18 +246,21 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport }) {
 
   const countdown = state.qr?.expiresAt ? Math.max(0, Math.ceil((state.qr.expiresAt - Date.now()) / 1000)) : null;
   /*
-   * 重新采集是低频操作：交给 ZzzReport 的 actions 插槽，落在标题行右端，
-   * 与「仓库链接」同级。早先它单独占一整行，看起来像页面主操作，喧宾夺主。
-   * 宿主自绘报表（renderReport）时仍由这里保留这个按钮，否则换渲染器就丢了入口。
+   * 右上角动作交给 ZzzReport 的 actions 插槽，落在标题行右端、与仓库链接同级
+   * （早先「重新采集」单独占一整行，看起来像页面主操作，喧宾夺主）。
+   * 示例态与真实采集态共用同一套渲染，只换按钮：示例给「返回扫码」。
+   * 宿主自绘报表（renderReport）时也保留这个入口。
    */
-  const recollect = <button className="head-action" data-testid="recollect" type="button" onClick={begin}>重新采集</button>;
-  if (state.report) return <div className="zzz-login zzz-login-app" data-testid="zzz-stats-app">
+  const actionButton = state.sample
+    ? <button className="head-action" data-testid="exit-sample" type="button" onClick={exitSample}>返回扫码</button>
+    : <button className="head-action" data-testid="recollect" type="button" onClick={begin}>重新采集</button>;
+  if (state.report) return <div className="zzz-login zzz-login-app" data-testid="zzz-stats-app" data-sample={state.sample || undefined}>
     {renderReport
-      ? <div className="zzz-login-custom-report"><div className="zzz-login-custom-actions">{recollect}</div>{renderReport(state.report, { runId: state.runId })}</div>
-      : <ZzzReport key={state.runId} report={state.report} actions={recollect}/>}
+      ? <div className="zzz-login-custom-report"><div className="zzz-login-custom-actions">{actionButton}</div>{renderReport(state.report, { runId: state.runId })}</div>
+      : <ZzzReport key={state.sample ? 'sample' : state.runId} report={state.report} actions={actionButton}/>}
   </div>;
   return <div className="zzz-login zzz-login-app" data-testid="zzz-stats-app">
-    <LoginPanel {...{ qr: state.qr, countdown, masked: state.masked, status: state.status, busy: state.busy, error: state.error, started: state.started }} onStart={begin} onReissue={active.current?.starting ? undefined : begin} onRestart={active.current?.starting ? undefined : begin}/>
+    <LoginPanel {...{ qr: state.qr, countdown, masked: state.masked, status: state.status, busy: state.busy, error: state.error, started: state.started }} onStart={begin} onReissue={active.current?.starting ? undefined : begin} onRestart={active.current?.starting ? undefined : begin} onSample={sampleReport ? showSample : undefined}/>
     {state.started && <CollectionStatus events={state.events} connection={state.connection}/>}
   </div>;
 }

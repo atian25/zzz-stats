@@ -26,7 +26,13 @@ export interface LoginAdapter {
   subscribe(runId: string, onEvent: (event: LoginEvent) => void, onConnection?: (state: string) => void): () => void;
   getReport(runId: string, options?: { signal?: AbortSignal }): Promise<Report>;
 }
-export function ZzzStatsApp(props: { adapter: LoginAdapter; onComplete?: (report: Report, context: { runId: string }) => void; renderReport?: (report: Report, context: { runId: string }) => ReactNode }): ReactNode;
+export function ZzzStatsApp(props: {
+  adapter: LoginAdapter;
+  onComplete?: (report: Report, context: { runId: string }) => void;
+  renderReport?: (report: Report, context: { runId: string }) => ReactNode;
+  /** Already-prepared report for the intro's 「看示例报表」button; never touches the adapter. */
+  sampleReport?: Report | null;
+}): ReactNode;
 export function LoginPanel(props: Record<string, any>): ReactNode;
 export function CollectionStatus(props: Record<string, any>): ReactNode;
 export function createHttpAdapter(options?: Record<string, any>): LoginAdapter;

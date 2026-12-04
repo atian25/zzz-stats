@@ -51,10 +51,15 @@ export function buildPageAssets({ entry = 'src/page.jsx' } = {}) {
   };
 }
 
-/** Fresh data/config/assets on each call; callers may cache versioned bundles explicitly. */
-export function buildLoginPage() {
+/**
+ * 扫码首页。`sampleReport` 若给出，会在入口多一个「看示例报表」按钮，
+ * 直接渲染这份报表（不登录、不发请求）；不给就只有扫码入口。
+ * Fresh data/config/assets on each call; callers may cache versioned bundles explicitly.
+ */
+export function buildLoginPage({ sampleReport = null } = {}) {
   const assets = buildPageAssets({ entry: 'src/login-page.jsx' });
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>绝区零 · 扫码采集</title><style>html,body{margin:0;background:#16161a}${assets.css.replace(/<\/style/gi, '<\\/style')}</style></head><body><div id="zzz-login-root"></div><script>${assets.javascript.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
+  const sample = sampleReport ? `<script type="application/json" id="zzz-sample-report">${escapeJson({ report: sampleReport })}</script>` : '';
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>绝区零 · 扫码采集</title><style>html,body{margin:0;background:#16161a}${assets.css.replace(/<\/style/gi, '<\\/style')}</style></head><body><div id="zzz-login-root"></div>${sample}<script>${assets.javascript.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
 }
 
 /**
