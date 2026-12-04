@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ZzzReport } from './index.jsx';
+import { pickAgents } from './agents.js';
 import './login.css';
 
 const PRESCAN_STAGES = new Set(['申请二维码', '二维码已生成，等待扫码']);
@@ -64,55 +65,111 @@ function projectEvent(event) {
 }
 
 /** Presentational only: callbacks, QR and countdown are supplied by the host. */
-export function LoginPanel({ qr = null, countdown = null, masked = false, status = '等待扫码', busy = false, error = '', started = false, introImage = null, agentImage = null, sampleReport = null, events = [], connection = '', account = null, onStart, onReissue, onRestart, onClose, onSample }) {
+export function LoginPanel({ qr = null, countdown = null, masked = false, status = '等待扫码', busy = false, error = '', started = false, demoImages = null, agentPool = null, sampleReport = null, events = [], connection = '', account = null, onStart, onReissue, onRestart, onClose, onSample }) {
   const label = safeText(status, '正在处理…');
   const message = safeText(error, error ? '操作失败，请重新开始' : '');
   const source = typeof qr?.dataUrl === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(qr.dataUrl) ? qr.dataUrl : null;
+
+  /*
+   * 每次进页面抽 5–6 位代理人，默认随机展示其中一位。
+   * 用 useMemo（空依赖）保证一次会话内稳定：重新渲染不会换人，
+   * 只有刷新页面才重新抽——「这次遇到谁」的惊喜感靠刷新获得。
+   */
+  /*
+   * 每次进页面抽 5–6 位，默认随机展示其中一位。
+   * useMemo 空依赖：一次会话内稳定，重新渲染不换人；换人靠刷新页面。
+   */
+  const agents = useMemo(() => pickAgents(agentPool, 6), []);
+  const [demoIndex, setDemoIndex] = useState(0);
+  const DEMO = demoImages ?? [];
+  const [agentIndex, setAgentIndex] = useState(() => (agents.length ? Math.floor(Math.random() * agents.length) : 0));
+  /*
+   * 自动轮播：默认每 5 秒换一位，让「每次看到的人」有变化。
+   * 用户手动点过圆点就停下——那是他的选择，不该被抢走。
+   * 鼠标停在邀请条上时也暂停，避免读文案读到一半被换掉。
+   */
+  const [manual, setManual] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  useEffect(() => {
+    if (manual || hovered || agents.length < 2) return undefined;
+    const timer = setInterval(() => setAgentIndex(i => (i + 1) % agents.length), 5000);
+    return () => clearInterval(timer);
+  }, [manual, hovered, agents.length]);
+  const agent = agents[agentIndex] ?? { name: '', greeting: '', lines: [] };
   return <section className="zzz-login zzz-login-panel" data-testid="login-panel">
     <div className="zzz-login-intro">
       {/*
        * Landing：左边是代理人发来的通讯，右边是立绘。
        * 文案只讲「我们还记得那次相遇」，不介绍功能——功能由下面的档案预览自己说。
        */}
+      {/*
+       * 邀请区：头像 + 文案 + CTA 在同一条横栏里，不再分成独立方块。
+       * 三个元素像「一个代理人递来的邀请」，而不是三个组件拼在一起。
+       */}
       <div className="zzz-login-hero">
-        <div className="zzz-login-hero-copy">
-          <p className="zzz-login-eyebrow">ZENLESS ZONE ZERO<span className="zzz-login-eyebrow-sep">/</span><span className="zzz-login-eyebrow-sub">绳匠专属调频档案</span></p>
-          <h1>法厄同大人，久等啦！</h1>
-          <p className="zzz-login-lead">还记得我们相遇时的那次调频吗？</p>
-          <p className="zzz-login-body">无论是十连双金的惊喜，还是大保底的漫长等待，</p>
-          <p className="zzz-login-body zzz-login-highlight">能与你相遇，就是最好的运气。</p>
-          <div className="zzz-login-actions">
+        <p className="zzz-login-eyebrow">ZENLESS ZONE ZERO<span className="zzz-login-eyebrow-sep">/</span><span className="zzz-login-eyebrow-sub">绳匠专属调频档案</span></p>
+        <h1>法厄同大人，久等啦！</h1>
+        <div className="zzz-login-invite" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+          {agents.length > 0 && <div className="zzz-login-invite-agent">
+            <img key={agent.name} className="zzz-login-agent" src={agent.icon} alt={`代理人${agent.name}`} width="96" height="96" decoding="async"/>
+            <span className="zzz-login-agent-name">{agent.name}</span>
+          </div>}
+          <div className="zzz-login-invite-copy" key={`copy-${agent.name}`} aria-live="polite">
+            {/* 每个角色有自己的问候语，不只是换名字 */}
+            <p className="zzz-login-invite-greeting">{agent.greeting}</p>
+            {agent.lines.map((line, i) => <p key={i} className={`zzz-login-invite-line${i === agent.lines.length - 1 ? ' zzz-login-highlight' : ''}`}>{line}</p>)}
+          </div>
+          <div className="zzz-login-invite-actions">
             <button className="zzz-login-button zzz-login-primary" data-testid="start-scan" type="button" onClick={onStart} disabled={busy || !onStart}>
               <svg className="zzz-login-scan-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M2 5.5V3.2A1.2 1.2 0 0 1 3.2 2h2.3M10.5 2h2.3A1.2 1.2 0 0 1 14 3.2v2.3M14 10.5v2.3a1.2 1.2 0 0 1-1.2 1.2h-2.3M5.5 14H3.2A1.2 1.2 0 0 1 2 12.8v-2.3"/><path d="M2 8h12"/></svg>
               开启我的调频档案
             </button>
-            {onSample && <button className="zzz-login-button zzz-login-secondary" type="button" onClick={onSample} data-testid="view-sample">偷看其他绳匠的档案</button>}
           </div>
         </div>
-        {/*
-         * 代理人：官方头像（薇薇安）+ 对话气泡。
-         * 仓库里只有 152×186 方形头像，没有透明立绘，所以不做「半身立绘」那种构图，
-         * 改成圆形头像 + 气泡——不冒充立绘，也不引入画风不符的图。
-         */}
-        <div className="zzz-login-hero-art">
-          {agentImage && <img className="zzz-login-agent" src={agentImage} alt="代理人薇薇安" width="192" height="192" decoding="async"/>}
-          <div className="zzz-login-bubble">
-            <span className="zzz-login-bubble-name">薇薇安</span>
-            <p>下一次，也请多关照！</p>
-          </div>
-        </div>
+        {agents.length > 1 && <div className="zzz-login-dots" role="tablist" aria-label="切换代理人">
+          {agents.map((a, i) => <button
+            key={a.name}
+            type="button"
+            role="tab"
+            aria-selected={i === agentIndex}
+            aria-label={a.name}
+            data-testid="agent-dot"
+            className={`zzz-login-dot${i === agentIndex ? ' zzz-login-dot-on' : ''}`}
+            onClick={() => { setManual(true); setAgentIndex(i); }}
+          />)}
+        </div>}
       </div>
       <section className="zzz-login-archive">
         <header className="zzz-login-archive-head">
-          <h2>那些与你相遇的瞬间</h2>
-          <span className="zzz-login-archive-tag">SIGNAL SEARCH ARCHIVE</span>
+          <div>
+            <h2>那些与你相遇的瞬间</h2>
+            <p className="zzz-login-archive-sub">绳匠档案 · 示例预览</p>
+          </div>
+          {/*
+           * 两份示例：一份欧皇、一份非酋。
+           * 用截图而不是渲染真实报表组件——宣传页只需要「看得出长什么样」，
+           * 渲染真实组件会多一份 ECharts 实例、高度也难控。
+           */}
+          <div className="zzz-login-archive-tabs" role="tablist" aria-label="切换示例档案">
+            {DEMO.map((d, i) => <button
+              key={d.key}
+              type="button"
+              role="tab"
+              aria-selected={i === demoIndex}
+              data-testid="demo-tab"
+              className={`zzz-login-archive-tab${i === demoIndex ? ' zzz-login-archive-tab-on' : ''}`}
+              onClick={() => setDemoIndex(i)}
+            >{d.label}</button>)}
+          </div>
         </header>
-        {/*
-         * 静态预览图，取自 README 的预览截图（高分辨率，按 2x 出图）。
-         * 早先试过直接渲染真实报表组件，更清晰也能滚，但嵌在首屏里高度不好控制，
-         * 而且多一份 ECharts 实例；宣传页只需要「看得出长什么样」，用图更稳。
-         */}
-        {introImage && <img className="zzz-login-archive-img" src={introImage} alt="调频档案预览：抽卡总览与抽卡详情" loading="eager" decoding="async"/>}
+        {DEMO[demoIndex]?.src && <img
+          key={DEMO[demoIndex].key}
+          className="zzz-login-archive-img"
+          src={DEMO[demoIndex].src}
+          alt={`调频档案预览：${DEMO[demoIndex].label}`}
+          loading="lazy"
+          decoding="async"
+        />}
       </section>
     </div>
     {/* 扫码浮窗叠加在 Landing 之上：背景保留，关闭后原地回到宣传页。 */}
@@ -244,14 +301,15 @@ function closeSubscription(run) {
  * 「看示例报表」button. It never touches the adapter, so nothing is logged in
  * and nothing is fetched; the sample lives only in this component's state.
  *
- * introImage (optional): a data URL preview of the report, shown in the intro.
- * It is purely illustrative; omitting it leaves the text-only intro.
+ * demoImages (optional): [{ key, label, src }] shown in the archive demo tabs.
+ * agentPool (optional): [{ name, greeting, lines, icon, weight }] for the rotating greeter.
+ * Both are purely illustrative; omitting them degrades to a plain header.
  *
  * urlState (optional): { read(): 'home'|'sample'|'scan', write(view), subscribe(fn) }
  * lets the host mirror the view into the URL so refresh/back work. The component
  * never touches history itself — that stays the host's decision.
  */
-export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, introImage, agentImage, urlState }) {
+export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, demoImages, agentPool, urlState }) {
   const [state, setState] = useState(initialState);
   const [previousAdapter, setPreviousAdapter] = useState(() => adapter);
   if (previousAdapter !== adapter) {
@@ -489,6 +547,6 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, i
       : <ZzzReport key={state.sample ? 'sample' : state.runId} report={state.report} actions={actionButton}/>}
   </div>;
   return <div className="zzz-login zzz-login-app" data-testid="zzz-stats-app">
-    <LoginPanel {...{ qr: state.qr, countdown, masked: state.masked, status: state.status, busy: state.busy, error: state.error, started: state.started, events: state.events, connection: state.connection, account: state.account }} onStart={begin} onReissue={active.current?.starting ? undefined : begin} onRestart={active.current?.starting ? undefined : begin} onClose={closeFlow} onSample={sampleReport ? showSample : undefined} introImage={introImage} agentImage={agentImage} sampleReport={sampleReport}/>
+    <LoginPanel {...{ qr: state.qr, countdown, masked: state.masked, status: state.status, busy: state.busy, error: state.error, started: state.started, events: state.events, connection: state.connection, account: state.account }} onStart={begin} onReissue={active.current?.starting ? undefined : begin} onRestart={active.current?.starting ? undefined : begin} onClose={closeFlow} onSample={sampleReport ? showSample : undefined} demoImages={demoImages} agentPool={agentPool} sampleReport={sampleReport}/>
   </div>;
 }

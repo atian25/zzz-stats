@@ -240,19 +240,17 @@
 /* ---- Hero：文案占满，立绘浮在右上 ---- */
 .zzz-login-hero {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 190px;
-  align-items: start;
-  gap: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
   padding: 0;
 }
 
-.zzz-login-hero-copy { min-width: 0; }
-
-/* 眉标：英文 + 斜杠 + 中文，压成一行，省掉一整行高度 */
 .zzz-login-eyebrow {
   display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
-  margin: 0 0 9px;
+  justify-content: center;
+  margin: 0 0 12px;
   color: var(--zzz-login-accent);
   font-family: var(--zzz-login-mono, ui-monospace, monospace);
   font-size: 12px; font-weight: 700;
@@ -267,118 +265,91 @@
 }
 
 .zzz-login-intro h1 {
-  margin: 0 0 8px;
-  font-size: clamp(27px, 3.4vw, 40px);
+  margin: 0 0 20px;
+  font-size: clamp(30px, 4.2vw, 50px);
   font-weight: 800;
-  line-height: 1.1;
+  line-height: 1.12;
   letter-spacing: -.03em;
   text-shadow: 0 2px 0 rgba(0, 0, 0, .45);
 }
 
-.zzz-login-lead {
-  margin: 0 0 6px;
-  font-size: clamp(14.5px, 1.3vw, 16.5px);
-  font-weight: 600;
-  color: var(--zzz-login-ink);
+/*
+ * 邀请条：头像 + 文案 + CTA 同处一条横向容器。
+ *
+ * 刻意**不给文案单独加边框**——早先头像、气泡、按钮各是一个带边框的块，
+ * 看起来像三个组件拼起来。现在共用一条略浅于页面的底，读作「一位代理人递来的邀请」。
+ */
+.zzz-login-invite {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  width: 100%;
+  padding: 22px 24px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .035);
+  text-align: left;
 }
 
-.zzz-login-body {
-  margin: 0;
-  max-width: 64ch;
+.zzz-login-invite-agent {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.zzz-login-agent {
+  width: 88px; height: 88px;
+  border-radius: 50%;
+  border: 2px solid rgba(245, 192, 74, .5);
+  object-fit: cover;
+  background: #1a1a20;
+  animation: zzz-login-fade .22s ease-out;
+}
+.zzz-login-agent-name {
+  color: var(--zzz-login-ink);
+  font-size: 12.5px; font-weight: 600;
+  letter-spacing: .02em;
+}
+
+.zzz-login-invite-copy { flex: 1 1 auto; min-width: 0; animation: zzz-login-fade .22s ease-out; }
+.zzz-login-invite-greeting {
+  margin: 0 0 8px;
+  color: var(--zzz-login-ink);
+  font-size: clamp(16px, 1.6vw, 19px);
+  font-weight: 700;
+}
+.zzz-login-invite-line {
+  margin: 0 0 4px;
+  color: var(--zzz-login-dim);
   font-size: 13.5px;
   line-height: 1.6;
-  color: var(--zzz-login-dim);
-  /* 避免最后一个字单独掉到下一行 */
-  text-wrap: pretty;
+}
+.zzz-login-invite-line:last-child { margin-bottom: 0; }
+.zzz-login-highlight { color: var(--zzz-login-accent) !important; font-weight: 600; }
+
+.zzz-login-invite-actions {
+  display: flex; flex-direction: column; align-items: stretch;
+  gap: 8px;
+  flex: 0 0 auto;
 }
 
-/* ---- CTA ---- */
-.zzz-login-actions {
-  display: flex; flex-wrap: wrap; align-items: center;
-  gap: 12px;
-  margin: 14px 0 0;
+.zzz-login-dots {
+  display: flex; align-items: center; justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
 }
+.zzz-login-dot {
+  appearance: none;
+  width: 7px; height: 7px;
+  padding: 0; border: 0; border-radius: 4px;
+  background: #45454f;
+  cursor: pointer;
+  transition: width .18s ease, background .18s ease;
+}
+.zzz-login-dot:hover { background: #62626d; }
+.zzz-login-dot-on { width: 18px; background: var(--zzz-login-accent); }
+.zzz-login-dot:focus-visible { outline: 2px solid var(--zzz-login-accent); outline-offset: 3px; }
 
-.zzz-login-button.zzz-login-primary {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 13px 24px;
-  border: 0; border-radius: 10px;
-  background: var(--zzz-login-accent);
-  color: #14140f;
-  font-size: 15px; font-weight: 800;
-  box-shadow: 0 3px 0 rgba(0, 0, 0, .35);
-  transition: transform .12s ease, box-shadow .12s ease, filter .12s ease;
-}
-.zzz-login-button.zzz-login-primary:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); box-shadow: 0 4px 0 rgba(0, 0, 0, .35); }
-.zzz-login-button.zzz-login-primary:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 1px 0 rgba(0, 0, 0, .35); }
-.zzz-login-scan-icon { flex: 0 0 auto; }
-
-/* 次 CTA：带描边的同级按钮，比纯文字链接更醒目，但不抢主按钮 */
-.zzz-login-button.zzz-login-secondary {
-  padding: 13px 22px;
-  border-radius: 10px;
-  border: 1px solid var(--zzz-login-edge);
-  background: rgba(29, 29, 35, .8);
-  color: var(--zzz-login-ink);
-  font-size: 15px; font-weight: 600;
-  min-height: 0;
-}
-.zzz-login-button.zzz-login-secondary:hover:not(:disabled) { border-color: var(--zzz-login-accent); color: var(--zzz-login-accent); }
-
-/* ---- 右上角立绘卡 ---- */
-.zzz-login-hero-art {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-/*
- * 代理人头像：官方角色图裁成圆形，带一圈黄边。
- * 仓库里没有透明半身立绘；硬把方形头像当立绘会很怪，所以做成头像 + 气泡。
- */
-.zzz-login-agent {
-  width: 96px; height: 96px;
-  border-radius: 50%;
-  border: 2px solid rgba(245, 192, 74, .55);
-  background: #1a1a20;
-  object-fit: cover;
-  box-shadow: 0 0 0 6px rgba(245, 192, 74, .07);
-}
-
-/* 对话气泡：小尖角指向头像，读作「她在跟你说话」而不是「图片说明」 */
-.zzz-login-bubble {
-  position: relative;
-  max-width: 172px;
-  margin: 0;
-  padding: 9px 12px;
-  border: 1px solid var(--zzz-login-edge);
-  border-radius: 10px;
-  background: rgba(29, 29, 35, .92);
-  text-align: center;
-}
-.zzz-login-bubble::before {
-  content: "";
-  position: absolute;
-  top: -5px; left: 50%;
-  width: 8px; height: 8px;
-  transform: translateX(-50%) rotate(45deg);
-  border-left: 1px solid var(--zzz-login-edge);
-  border-top: 1px solid var(--zzz-login-edge);
-  background: rgba(29, 29, 35, .92);
-}
-.zzz-login-bubble-name {
-  display: block;
-  margin-bottom: 2px;
-  color: var(--zzz-login-accent);
-  font-size: 11px; font-weight: 700;
-  letter-spacing: .08em;
-}
-.zzz-login-bubble p { margin: 0; color: var(--zzz-login-ink); font-size: 12.5px; line-height: 1.5; }
-
-/* 「能与你相遇」独立成行，黄色强调 */
-.zzz-login-body.zzz-login-highlight { color: var(--zzz-login-accent); font-weight: 600; }
+@keyframes zzz-login-fade { from { opacity: 0; } to { opacity: 1; } }
 
 
 /*
@@ -416,6 +387,30 @@
   letter-spacing: -.01em;
 }
 
+/* demo 区：标题下一行说明 + 右侧两个示例切换 */
+.zzz-login-archive-sub {
+  margin: 4px 0 0;
+  color: var(--zzz-login-dim);
+  font-size: 12.5px;
+}
+
+.zzz-login-archive-tabs { display: flex; align-items: center; gap: 18px; }
+
+.zzz-login-archive-tab {
+  appearance: none;
+  padding: 4px 0 6px;
+  border: 0; border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--zzz-login-dim);
+  font: inherit;
+  font-size: 13.5px; font-weight: 600;
+  cursor: pointer;
+  transition: color .15s ease, border-color .15s ease;
+}
+.zzz-login-archive-tab:hover { color: var(--zzz-login-ink); }
+.zzz-login-archive-tab-on { color: var(--zzz-login-accent); border-bottom-color: var(--zzz-login-accent); }
+.zzz-login-archive-tab:focus-visible { outline: 2px solid var(--zzz-login-accent); outline-offset: 3px; }
+
 .zzz-login-archive-tag {
   color: var(--zzz-login-dim);
   font-family: var(--zzz-login-mono, ui-monospace, monospace);
@@ -450,13 +445,20 @@
 
 @media (max-width: 860px) {
   /*
+   * 窄屏：邀请条转纵向，头像与名字居顶、文案居中、CTA 占满宽度。
+   * 不改成「头像挪到文案下面」——那样按钮会被推得很低，首屏看不到。
+   */
+  .zzz-login-invite { flex-direction: column; align-items: center; text-align: center; gap: 16px; padding: 20px 18px; }
+  .zzz-login-invite-copy { text-align: center; }
+  .zzz-login-invite-actions { width: 100%; }
+  .zzz-login-invite-actions .zzz-login-button { width: 100%; justify-content: center; }
+  .zzz-login-agent { width: 76px; height: 76px; }
+
+  /*
    * 单列时立绘缩成右上角小卡（而不是挪到下方占满一屏）：
    * 手机上一屏本来就窄，把 200px 高的人物放在文案下面会把 CTA 之外的所有东西挤走。
    */
-  .zzz-login-hero { grid-template-columns: minmax(0, 1fr) 132px; gap: 14px; align-items: center; }
   .zzz-login-agent { width: 76px; height: 76px; }
-  .zzz-login-bubble { max-width: 140px; padding: 8px 10px; }
-  .zzz-login-bubble { font-size: 11px; }
 }
 
 @media (max-width: 520px) {
@@ -471,7 +473,6 @@
 
 @media (max-width: 560px) {
   .zzz-login-panel:has(.zzz-login-intro) { padding: 20px 16px 32px; }
-  .zzz-login-hero { grid-template-columns: minmax(0, 1fr) 104px; gap: 12px; align-items: center; }
   .zzz-login-eyebrow { margin-bottom: 10px; font-size: 10.5px; letter-spacing: .14em; }
   .zzz-login-eyebrow-sub { font-size: 11.5px; }
   .zzz-login-intro h1 { font-size: clamp(26px, 8vw, 34px); margin-bottom: 8px; }

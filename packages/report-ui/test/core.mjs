@@ -56,9 +56,18 @@ export async function runCore() {
    */
   const loginHtml=buildLoginPage();
   assert.ok(loginHtml.includes('id="zzz-login-root"'),'login root');
+  /*
+   * 图与头像走**静态 URL**，不内嵌 base64：HTTP 宿主本来就能服务这些文件，
+   * 内嵌只是把字节搬进 HTML（24 张头像 + 预览图会给首页加 400KB+）。
+   * 这里断言地址形态，实际可达性由 server 的静态路由测试覆盖。
+   */
   const intro=loginHtml.match(/id="zzz-intro-image">([^<]+)<\/script>/);
-  assert.ok(intro,'intro image must ship with the package');
-  assert.match(JSON.parse(intro[1]).src,/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1000,}$/);
+  assert.ok(intro,'intro image config must ship with the package');
+  assert.match(JSON.parse(intro[1]).src,/^\/assets\/intro\/sample\.jpg$/);
+  const agents=JSON.parse(loginHtml.match(/id="zzz-agents">([^<]+)<\/script>/)[1]);
+  assert.ok(agents.length>=10,`agent pool too small: ${agents.length}`);
+  assert.ok(agents.every(a=>a.name&&a.greeting&&a.lines?.length>=2&&a.icon?.startsWith('/assets/intro/agents/')),'agent entries complete');
+  assert.ok(agents.every(a=>!('image' in a)),'agent config must not carry image bytes');
   assert.equal(buildLoginPage({introImage:false}).includes('id="zzz-intro-image"'),false,'introImage:false must omit it');
   assert.equal(buildLoginPage({sampleReport:{meta:{nickname:'X'}}}).includes('id="zzz-sample-report"'),true,'sample report embeds');
   const built=buildReport({files,pageAssets:assets});assert.deepEqual(built.fatal,[]);assert.ok(built.html.includes('id="zzz-report-data"'));

@@ -57,13 +57,13 @@
 
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, dirname, resolve, extname } from 'node:path';
+import { join, dirname, resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
 import { createHash } from 'node:crypto';
 /* 采集层在 packages/sdk；报表渲染器留在 skill 的 scripts —— 两个出口，别混 */
 import { login, collect } from '@atian25/zzz-stats-sdk';
-import { buildReport, buildLoginPage, prepareReport, ICONS_DIR } from '@atian25/zzz-stats-report/node';
+import { buildReport, buildLoginPage, prepareReport, ICONS_DIR, INTRO_DIR } from '@atian25/zzz-stats-report/node';
 
 // ---------------------------------------------------------------- 参数
 
@@ -658,6 +658,27 @@ const ASSET_ROUTES = new Map([
   ['/assets/preview.png', PREVIEW_FILE],
 ]);
 
+/**
+ * Landing 的静态图片：`/assets/intro/<name>` 与 `/assets/intro/agents/<name>` → 包内资源。
+ *
+ * 首页只内嵌 JSON（文案 + 图片地址），图由这里按需服务：
+ * 24 张代理人头像 + 1 张预览截图若 base64 内嵌，会给 HTML 加 400KB+，
+ * 而浏览器本来就会缓存图片。
+ *
+ * **只认固定两层的文件名**，不接受 `..`、斜杠或其它扩展名。
+ */
+function serveIntroAsset(res, pathname) {
+  // URL 里的中文名是百分号编码的，必须解码后再拼路径，否则中文头像一律 404
+  let name;
+  try { name = decodeURIComponent(pathname.slice('/assets/intro/'.length)); }
+  catch { return sendText(res, 404, '404 资源不存在\n'); }
+  if (!/^(?:agents\/)?[^/\\]+\.(?:jpg|jpeg|png|webp)$/i.test(name)) return sendText(res, 404, '404 资源不存在\n');
+  const file = resolve(INTRO_DIR, name);
+  // 二次确认没有跳出资源目录（含符号链接解析后的结果）
+  if (!file.startsWith(resolve(INTRO_DIR) + sep)) return sendText(res, 404, '404 资源不存在\n');
+  return serveFile(res, file, { immutable: true });
+}
+
 function serveFile(res, file, { immutable = false } = {}) {
   if (!existsSync(file)) {
     sendText(res, 404, '404 资源不存在\n');
@@ -878,6 +899,11 @@ const server = createServer((req, res) => {
   try {
     if (method === 'GET' && (path === '/' || path === '/index.html')) {
       return sendHtml(res, readHomeHtml());
+    }
+
+    // Landing 的代理人头像与预览截图：JSON 在首页里内嵌，图从这里走
+    if (method === 'GET' && path.startsWith('/assets/intro/')) {
+      return serveIntroAsset(res, path);
     }
 
     if (method === 'GET' && ASSET_ROUTES.has(path)) {

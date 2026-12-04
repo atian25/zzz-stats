@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { prepareReport } from './prepare.mjs';
@@ -56,45 +57,30 @@ export function buildPageAssets({ entry = 'src/page.jsx' } = {}) {
  * 入口示意图：`assets/intro/sample.jpg` 的 data URL。读一次就缓存 —— 它是发布资产，
  * 不随账号或配置变化。缺失时返回 null，首页退回纯文字说明而不是坏图。
  */
-let introImageCache;
-function readIntroImage() {
-  if (introImageCache !== undefined) return introImageCache;
-  try {
-    const file = fileURLToPath(new URL('../assets/intro/sample.jpg', import.meta.url));
-    introImageCache = `data:image/jpeg;base64,${readFileSync(file).toString('base64')}`;
-  } catch {
-    introImageCache = null;
-  }
-  return introImageCache;
-}
 
 /**
- * 代理人头像：`assets/intro/agent-1331.png`（官方角色图裁成圆形）的 data URL。
- * 读一次缓存——它是发布资产，不随账号变化。缺失返回 null，页面退回无头像的纯文字气泡。
+ * 代理人配置：读 `assets/intro/agents.json`，把 icon 相对路径拼成静态 URL。
+ * 只给文案与地址，不给图片字节 —— 图由宿主的静态路由提供。
  */
-let agentImageCache;
-function readAgentImage() {
-  if (agentImageCache !== undefined) return agentImageCache;
-  try {
-    const file = fileURLToPath(new URL('../assets/intro/agent-1331.png', import.meta.url));
-    agentImageCache = `data:image/png;base64,${readFileSync(file).toString('base64')}`;
-  } catch {
-    agentImageCache = null;
+let agentConfigCache;
+function readAgentConfig(base) {
+  if (agentConfigCache === undefined) {
+    try {
+      agentConfigCache = JSON.parse(readFileSync(new URL('../assets/intro/agents.json', import.meta.url), 'utf8')).agents ?? [];
+    } catch {
+      agentConfigCache = [];
+    }
   }
-  return agentImageCache;
+  return agentConfigCache.map(a => ({ ...a, icon: base + a.icon.replace(/^agents\//, '') }));
 }
 
-/**
- * 扫码首页。`sampleReport` 若给出，会在入口多一个「看示例报表」按钮，
- * 直接渲染这份报表（不登录、不发请求）；不给就只有扫码入口。
- * Fresh data/config/assets on each call; callers may cache versioned bundles explicitly.
- */
-/**
- * 扫码首页。`sampleReport` 给出时入口多一个「偷看其他绳匠的档案」；
- * `introImage` / `agentImage` 控制两张内嵌图（报表预览 / 代理人头像），
- * 都可用 false 关掉——图缺失时页面自动退回纯文字，不会出现坏图。
- */
-export function buildLoginPage({ sampleReport = null, introImage = true, agentImage = true } = {}) {
+/** 代理人头像目录（宿主可直接把它挂到静态路由上）。 */
+export const AGENTS_DIR = fileURLToPath(new URL('../assets/intro/agents/', import.meta.url));
+
+/** Landing 用的其他图片（预览截图）所在目录。 */
+export const INTRO_DIR = fileURLToPath(new URL('../assets/intro/', import.meta.url));
+
+export function buildLoginPage({ sampleReport = null, introImage = true, introBase = '/assets/intro/', agentBase = '/assets/intro/agents/' } = {}) {
   const assets = buildPageAssets({ entry: 'src/login-page.jsx' });
   const sample = sampleReport ? `<script type="application/json" id="zzz-sample-report">${escapeJson({ report: sampleReport })}</script>` : '';
   /*
@@ -102,10 +88,20 @@ export function buildLoginPage({ sampleReport = null, introImage = true, agentIm
    * 这样首页仍是自包含的单个 HTML —— 不需要额外静态路由，也不会外链。
    * 图不存在时静默省略，页面退回纯文字说明。
    */
-  const intro = introImage ? readIntroImage() : null;
-  const introScript = intro ? `<script type="application/json" id="zzz-intro-image">${escapeJson({ src: intro })}</script>` : '';
-  const agent = agentImage ? readAgentImage() : null;
-  const agentScript = agent ? `<script type="application/json" id="zzz-agent-image">${escapeJson({ src: agent })}</script>` : '';
+  /*
+   * 示例档案：两份截图（欧皇 / 非酋），只给地址不给字节。
+   * 两份高度一致，切换时页面不会跳。
+   */
+  const demos = introImage
+    ? [{ key: 'a', label: '欧皇档案', src: `${introBase}sample.jpg` }, { key: 'b', label: '非酋档案', src: `${introBase}sample-b.jpg` }]
+    : [];
+  const introScript = demos.length ? `<script type="application/json" id="zzz-demo-images">${escapeJson(demos)}</script>` : '';
+  /*
+   * 代理人只内嵌**文案配置**，头像走静态 URL（`agentBase` + 文件名）。
+   * 24 张图 base64 内嵌会给首页凭空加 200KB+，而 HTTP 宿主本来就能服务这些文件。
+   */
+  const agents = readAgentConfig(agentBase);
+  const agentScript = agents.length ? `<script type="application/json" id="zzz-agents">${escapeJson(agents)}</script>` : '';
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>绝区零 · 扫码采集</title><style>html,body{margin:0;background:#16161a}${assets.css.replace(/<\/style/gi, '<\\/style')}</style></head><body><div id="zzz-login-root"></div>${introScript}${agentScript}${sample}<script>${assets.javascript.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
 }
 

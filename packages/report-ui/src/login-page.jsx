@@ -44,8 +44,8 @@ const urlState = {
 };
 
 const sampleReport = readJson('zzz-sample-report')?.report ?? null;
-const introImage = readJson('zzz-intro-image')?.src ?? null;
-const agentImage = readJson('zzz-agent-image')?.src ?? null;
+const demoImages = readJson('zzz-demo-images') ?? null;
+const agentPool = readJson('zzz-agents') ?? null;
 createRoot(document.getElementById('zzz-login-root')).render(
-  <ZzzStatsApp adapter={adapter} sampleReport={sampleReport} introImage={introImage} agentImage={agentImage} urlState={urlState} />
+  <ZzzStatsApp adapter={adapter} sampleReport={sampleReport} demoImages={demoImages} agentPool={agentPool} urlState={urlState} />
 );
