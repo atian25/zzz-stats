@@ -38,6 +38,25 @@ const STAGE_TEXT = {
   '失败': '通讯遇到了一点麻烦，请重试',
 };
 const stageText = label => STAGE_TEXT[label] ?? label;
+/*
+ * STATE 03 的同步文案：一条后端阶段 → 几句同义但不同语气的说法，
+ * 由当前代理人固定挑一句（同一位代理人在整段同步里语气保持一致）。
+ *
+ * 表里没有的阶段**不编**：返回 null，由调用方退回 stageText 的常规说法。
+ */
+const SYNC_LINES = {
+  '复用本次会话的登录态': ['正在找回我们相遇时的记录……', '让我翻翻那些旧频率……'],
+  '已登录并查到角色': ['正在找回我们相遇时的记录……', '我记得的每一次调频，都还在。'],
+  '开始取数': ['正在搜寻那些熟悉的频率……', '等等，让我把那些记忆调出来。'],
+  '采集完成': ['让我看看，绳匠到底有多欧！'],
+  '构建报表': ['正在解锁你的专属绳匠称号……'],
+  '完成': ['马上就能看到属于你的调频档案啦！'],
+};
+const syncLine = (label, seed = 0) => {
+  const list = SYNC_LINES[label];
+  if (!list?.length) return null;
+  return list[seed % list.length];
+};
 const EXPIRED_TEXT = '信号中断了，再试一次吧';
 /** 倒计时用 mm:ss，比「剩余 118 秒」更像信号有效期。 */
 const fmtClock = seconds => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
@@ -79,7 +98,7 @@ function projectEvent(event) {
 }
 
 /** Presentational only: callbacks, QR and countdown are supplied by the host. */
-export function LoginPanel({ qr = null, countdown = null, masked = false, status = '等待扫码', busy = false, error = '', started = false, demoImages = null, agentPool = null, sampleReport = null, events = [], connection = '', account = null, onStart, onReissue, onRestart, onClose, onSample }) {
+export function LoginPanel({ qr = null, countdown = null, masked = false, status = '等待扫码', busy = false, error = '', started = false, demoImages = null, agentPool = null, sampleReport = null, events = [], connection = '', account = null, phase = 'idle', archive = null, onShare, onStart, onReissue, onRestart, onClose, onSample }) {
   const label = safeText(status, '正在处理…');
   const message = safeText(error, error ? '操作失败，请重新开始' : '');
   const source = typeof qr?.dataUrl === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(qr.dataUrl) ? qr.dataUrl : null;
@@ -126,7 +145,22 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
     return () => clearInterval(timer);
   }, [manual, hovered, agents.length]);
   const agent = agents[agentIndex] ?? { name: '', greeting: '', lines: [] };
-  return <section className="zzz-login zzz-login-panel" data-testid="login-panel">
+  /*
+   * 同步文案全部来自后端真实阶段：
+   * 标题固定为「通讯已接通」（授权成功那一刻的事实），正文按当前阶段映射，
+   * 映射不到就原样用后端阶段名——**不编造阶段，也不编造百分比**。
+   */
+  const syncSeed = Math.max(0, agents.findIndex(a => a.name === agent.name));
+  const syncStage = stageText(label);
+  const syncBody = syncLine(label, syncSeed) ?? syncStage;
+  const syncHead = '通讯已接通，绳匠！';
+  /* 已读取条数同样只认真实事件里的计数，没有就是 0。 */
+  const syncCount = events.reduce((n, e) => {
+    if (e?.type !== 'stage') return n;
+    const m = /(\d+)\s*条/.exec(String(e.data?.label ?? ''));
+    return m ? Math.max(n, Number(m[1])) : n;
+  }, 0);
+  return <section className="zzz-login zzz-login-panel" data-testid="login-panel" data-phase={phase}>
     <div className="zzz-login-intro">
       {/*
        * Landing：左边是代理人发来的通讯，右边是立绘。
@@ -154,18 +188,44 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
             <img className="zzz-login-agent" src={agent.icon} alt={`代理人${agent.name}`} width="96" height="96" decoding="async"/>
             <span className="zzz-login-agent-name">{agent.name}</span>
           </div>}
-          <div className="zzz-login-invite-copy" key={`copy-${agent.name}`} aria-live="polite">
+          {/*
+           * 同步中（phase==='syncing'）：同一个卡片换成进度。
+           * 不新开弹窗、不换代理人——「陪你找回回忆」这件事由同一位代理人做完。
+           */}
+          {phase === 'syncing' ? <div className="zzz-login-invite-copy" key="sync" aria-live="polite">
+            <p className="zzz-login-invite-greeting" style={agent.theme ? { color: agent.theme } : undefined}>{syncHead}</p>
+            <p className="zzz-login-invite-line">{syncBody}</p>
+            <div className="zzz-login-syncbar" role="progressbar" data-testid="sync-bar"
+                 aria-valuetext={`${syncBody} 已读取 ${syncCount} 条`}>
+              <i className={`zzz-login-syncbar-fill${syncCount ? '' : ' zzz-login-syncbar-wait'}`}/>
+            </div>
+            <p className="zzz-login-syncmeta">
+              <span className="zzz-login-syncstage">{syncStage}</span>
+              <span className="zzz-login-syncnum">{syncCount ? `已读取 ${syncCount} 条调频记录` : '正在建立连接'}</span>
+            </p>
+          </div> : <div className="zzz-login-invite-copy" key={`copy-${agent.name}`} aria-live="polite">
             {/* 每个角色有自己的问候语，不只是换名字 */}
             {/* 问候语用该代理人的专属主题色：他是这张卡片里最显眼的字，也是主动开口的人 */}
             <p className="zzz-login-invite-greeting" style={agent.theme ? { color: agent.theme } : undefined}>{agent.greeting}</p>
             {agent.lines.map((line, i) => <p key={i} className={`zzz-login-invite-line${i === agent.lines.length - 1 ? ' zzz-login-highlight' : ''}`}>{line}</p>)}
-          </div>
-          <div className="zzz-login-invite-actions">
-            <button className="zzz-login-button zzz-login-primary" data-testid="start-scan" type="button" onClick={onStart} disabled={busy || !onStart}>
-              <svg className="zzz-login-scan-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M2.4 5.6V3.6a1.2 1.2 0 0 1 1.2-1.2h2M10.4 2.4h2a1.2 1.2 0 0 1 1.2 1.2v2M13.6 10.4v2a1.2 1.2 0 0 1-1.2 1.2h-2M5.6 13.6h-2a1.2 1.2 0 0 1-1.2-1.2v-2"/><rect x="6.1" y="6.1" width="3.8" height="3.8" rx=".9"/></svg>
-              开启我的调频档案
+          </div>}
+          {/*
+           * CTA 是这张卡片唯一随状态变化的元素：
+           * idle 扫码图标 / 已解锁换成 Refresh 图标与「更新」文案 / 同步中整块隐藏。
+           * 尺寸、位置、黄色实体样式一律不变，完成态与初始态长得一样。
+           */}
+          {phase === 'syncing' ? <div className="zzz-login-invite-actions">
+            <span className={`zzz-login-syncspin${busy ? ' zzz-login-syncspin-on' : ''}`} aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M13 3.2v4M13 18.8v4M22.8 13h-4M7.2 13h-4M19.9 6.1l-2.8 2.8M8.9 17.1l-2.8 2.8M19.9 19.9l-2.8-2.8M8.9 8.9 6.1 6.1"/></svg>
+            </span>
+          </div> : <div className="zzz-login-invite-actions">
+            <button className="zzz-login-button zzz-login-primary" data-testid={phase === 'unlocked' ? 'update-report' : 'start-scan'} type="button" onClick={onStart} disabled={busy || !onStart}>
+              {phase === 'unlocked'
+                ? <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13.6 8a5.6 5.6 0 1 1-1.9-4.2"/><path d="M13.8 1.8v3.4h-3.4"/></svg>
+                : <svg className="zzz-login-scan-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M2.4 5.6V3.6a1.2 1.2 0 0 1 1.2-1.2h2M10.4 2.4h2a1.2 1.2 0 0 1 1.2 1.2v2M13.6 10.4v2a1.2 1.2 0 0 1-1.2 1.2h-2M5.6 13.6h-2a1.2 1.2 0 0 1-1.2-1.2v-2"/><rect x="6.1" y="6.1" width="3.8" height="3.8" rx=".9"/></svg>}
+              {phase === 'unlocked' ? '更新我的调频档案' : '开启我的调频档案'}
             </button>
-          </div>
+          </div>}
           </div>
         </div>
         {/*
@@ -175,7 +235,7 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
          * 这里不是分页器，是「一个可以一直翻下去的代理人调频」——
          * 只用左右箭头与中间的随机按钮做入口，交互语义更单一。
          */}
-        {agents.length > 1 && <div className="zzz-login-nav">
+        {agents.length > 1 && phase !== 'syncing' && <div className="zzz-login-nav">
           <button className="zzz-login-arrow" type="button" data-testid="agent-prev" aria-label="上一位代理人"
             onClick={() => { setManual(true); go(-1); }}>‹</button>
           <div className="zzz-login-dots" aria-hidden="true">
@@ -191,38 +251,54 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
             onClick={() => { setManual(true); go(1); }}>›</button>
         </div>}
       </div>
-      <section className="zzz-login-archive">
+      <section className="zzz-login-archive" data-testid="archive">
         <header className="zzz-login-archive-head">
           <h2>那些与你相遇的瞬间</h2>
           {/*
-           * 两份示例：一份欧皇、一份非酋。
-           * 用截图而不是渲染真实报表组件——宣传页只需要「看得出长什么样」，
-           * 渲染真实组件会多一份 ECharts 实例、高度也难控。
+           * 未解锁：两个示例标签（切换看不同运气）。
+           * 已解锁：换成「分享档案」，示例标签整个去掉——此时下面是他自己的数据，
+           * 再挂两个「示例」标签会让人以为能切回假数据。
            */}
-          <div className="zzz-login-archive-tabs" role="tablist" aria-label="切换示例档案">
-            {DEMO.map((d, i) => <button
-              key={d.key}
-              type="button"
-              role="tab"
-              aria-selected={i === demoIndex}
-              data-testid="demo-tab"
-              className={`zzz-login-archive-tab${i === demoIndex ? ' zzz-login-archive-tab-on' : ''}`}
-              onClick={() => setDemoIndex(i)}
-            >{d.label}</button>)}
-          </div>
+          {archive
+            ? <button className="zzz-login-share" type="button" data-testid="share-report" onClick={onShare}>
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="3.4" r="1.9"/><circle cx="4" cy="8" r="1.9"/><circle cx="12" cy="12.6" r="1.9"/><path d="m5.7 7.1 4.6-2.6M5.7 8.9l4.6 2.6"/></svg>
+                分享档案
+              </button>
+            : <div className="zzz-login-archive-tabs" role="tablist" aria-label="切换示例档案">
+                {DEMO.map((d, i) => <button
+                  key={d.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={i === demoIndex}
+                  data-testid="demo-tab"
+                  className={`zzz-login-archive-tab${i === demoIndex ? ' zzz-login-archive-tab-on' : ''}`}
+                  onClick={() => setDemoIndex(i)}
+                >{d.label}</button>)}
+              </div>}
         </header>
-        {DEMO[demoIndex]?.src && <img
-          key={DEMO[demoIndex].key}
-          className="zzz-login-archive-img"
-          src={DEMO[demoIndex].src}
-          alt={`调频档案预览：${DEMO[demoIndex].label}`}
-          loading="lazy"
-          decoding="async"
-        />}
+        {/*
+         * 已解锁：整块换成真实统计组件（与示例同一套，只换数据源）。
+         * 未解锁：渲染示例数据本身，而不是截图——图表能动、Tab 能切、指标是真的。
+         * 同步中仍显示上一次成功的数据（或示例），避免图表反复跳动。
+         */}
+        {archive
+          ? <ZzzReport key="personal" report={archive}/>
+          : DEMO[demoIndex]?.report
+            ? <ZzzReport key={`demo-${DEMO[demoIndex].key}`} report={DEMO[demoIndex].report}/>
+            : DEMO[demoIndex]?.src
+              ? <img
+                  key={DEMO[demoIndex].key}
+                  className="zzz-login-archive-img"
+                  src={DEMO[demoIndex].src}
+                  alt={`调频档案预览：${DEMO[demoIndex].label}`}
+                  loading="lazy"
+                  decoding="async"
+                />
+              : null}
       </section>
     </div>
     {/* 扫码浮窗叠加在 Landing 之上：背景保留，关闭后原地回到宣传页。 */}
-    {started && <>
+    {phase === 'scanning' && <>
       {/*
        * 扫码/进度以**浮窗**呈现，盖在 Landing 之上：背景仍看得见，不像跳到另一个页面。
        */}
@@ -332,7 +408,33 @@ export function CollectionStatus({ events = [], connection = '', limit = 4 }) {
   </section>;
 }
 
-const initialState = () => ({ started: false, status: '等待扫码', busy: false, error: '', qr: null, masked: false, events: [], connection: '', report: null, runId: null, sample: false, account: null });
+/*
+ * 状态机：通讯生命周期只有四态，用**一个** phase 字段表达，
+ * 不用 started/busy/report 这些独立布尔去拼——那样很容易出现
+ * 「弹窗关了但进度还在跑」「报表在但 phase 还是扫码」这类不一致。
+ *
+ *   idle      STATE 01  等待通讯（示例数据 + 扫码 CTA）
+ *   scanning  STATE 02  建立通讯（二维码 Modal）
+ *   syncing   STATE 03  回忆检索中（卡片接管进度）
+ *   unlocked  STATE 04  档案已解锁（真实数据 + 更新 CTA）
+ *
+ * report 是**档案数据**，与 phase 分开存：重新授权/同步失败都不得把它清掉，
+ * 否则用户已有的档案会退回示例。sample 只标记「当前 report 是示例」。
+ */
+const initialState = () => ({
+  phase: 'idle',
+  status: '等待扫码',
+  busy: false,
+  error: '',
+  qr: null,
+  masked: false,
+  events: [],
+  connection: '',
+  report: null,
+  sample: false,
+  runId: null,
+  account: null,
+});
 function closeSubscription(run) {
   run.stopRequested = true;
   const unsubscribe = run.unsubscribe;
@@ -418,7 +520,16 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, d
       : null;
     dispose();
     resume.current = keep;
-    setState(initialState());
+    /*
+     * 关掉弹窗只回到 idle；**已有个人档案要留着**。
+     * 否则「取消授权」会把上次同步好的档案清成示例。
+     */
+    setState(previous => ({
+      ...initialState(),
+      report: previous.sample ? null : previous.report,
+      account: previous.sample ? null : previous.account,
+      phase: previous.report && !previous.sample ? 'unlocked' : 'idle',
+    }));
   }
 
   /*
@@ -426,7 +537,7 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, d
    * 组件本身不碰 history —— 通过 urlState 交给宿主，宿主可以换成 hash 或路由库。
    */
   const restored = useRef(false);
-  const view = state.report ? (state.sample ? 'sample' : 'report') : state.started ? 'scan' : 'home';
+  const view = state.phase === 'scanning' ? 'scan' : state.report ? (state.sample ? 'sample' : 'report') : 'home';
   const urlApi = useRef(urlState);
   urlApi.current = urlState;
   /*
@@ -467,12 +578,15 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, d
     dispose();
     const run = { controller: new AbortController(), starting: true, finished: false, lastSeq: 0, unsubscribe: null, stopRequested: false, runId: null };
     active.current = run;
-    setState({ ...initialState(), started: true, busy: true, status: '正在申请二维码…' });
+    setState(previous => ({ ...initialState(), phase: 'scanning', busy: true, status: '正在申请二维码…',
+                          report: previous.sample ? null : previous.report,
+                          sample: previous.sample, account: previous.account }));
     const fail = message => {
       if (!current(run)) return;
       run.finished = true;
       closeSubscription(run);
-      update(run, s => ({ ...s, busy: false, status: '处理失败', masked: Boolean(s.qr), connection: '', error: safeText(message, '操作失败，请重新开始') }));
+      update(run, s => ({ ...s, phase: s.report && !s.sample ? 'unlocked' : 'scanning', busy: false, status: '处理失败',
+                          masked: Boolean(s.qr), connection: '', error: safeText(message, '操作失败，请重新开始') }));
     };
     const receive = event => {
       if (!current(run) || run.finished) return;
@@ -486,7 +600,10 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, d
        * 遮罩是单向的：一旦离开扫码前阶段就永不再揭开（同一次 run 内）。
        * 白名单判定 + 单向锁定，避免后端多推一个阶段名时把码又露出来。
        */
-      if (type === 'stage') update(run, s => ({ ...s, status: data.label, masked: s.masked || !PRESCAN_STAGES.has(data.label) }));
+      if (type === 'stage') update(run, s => ({ ...s, status: data.label,
+        masked: s.masked || !PRESCAN_STAGES.has(data.label),
+        /* 离开扫码前阶段 = 授权已完成：弹窗收掉、卡片接管进度 */
+        phase: PRESCAN_STAGES.has(data.label) ? s.phase : 'syncing' }));
       else if (type === 'qr') update(run, s => {
         /*
          * 新二维码只在「还没扫码」时揭开遮罩。
@@ -502,23 +619,24 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, d
         return { ...s, qr: { dataUrl: data.dataUrl, ttlMs: data.ttlMs, expiresAt: data.ttlMs ? issued + data.ttlMs : null },
                  masked: revealed ? s.masked : false, status: revealed ? s.status : '等待扫码' };
       });
-      else if (type === 'account') update(run, s => ({ ...s, masked: true, status: '已登录并查到角色', account: { nickname: safeText(data.nickname), uid: safeText(data.uid) } }));
+      else if (type === 'account') update(run, s => ({ ...s, phase: 'syncing', masked: true, status: '已登录并查到角色', account: { nickname: safeText(data.nickname), uid: safeText(data.uid) } }));
       else if (type === 'error') fail(data.message);
       else if (type === 'cancelled') {
         run.finished = true;
         closeSubscription(run);
-        update(run, s => ({ ...s, busy: false, masked: Boolean(s.qr), status: '这次运行已取消', connection: '' }));
+        update(run, s => ({ ...s, phase: s.report && !s.sample ? 'unlocked' : 'idle', busy: false,
+                          masked: Boolean(s.qr), status: '这次运行已取消', connection: '' }));
       } else if (type === 'done') {
         run.finished = true; // duplicate/replayed done cannot fetch twice
         closeSubscription(run);
-        update(run, s => ({ ...s, masked: true, status: '正在生成报表…', connection: '' }));
+        update(run, s => ({ ...s, phase: 'syncing', masked: true, status: '正在生成报表…', connection: '' }));
         Promise.resolve().then(() => {
           if (!current(run)) return undefined;
           return adapter.getReport(run.runId, { signal: run.controller.signal });
         }).then(report => {
           if (!current(run)) return;
           if (!report || typeof report !== 'object') { fail('没有收到有效报表，请重新开始'); return; }
-          update(run, s => ({ ...s, busy: false, status: '已完成', report }));
+          update(run, s => ({ ...s, phase: 'unlocked', busy: false, status: '已完成', report, sample: false }));
           // Host callback errors are not transport failures and must not trigger
           // another fetch, clear the report, or leak an arbitrary error message.
           try { complete.current?.(report, { runId: run.runId }); } catch { /* host owns callback errors */ }
@@ -541,8 +659,11 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, d
     if (kept && elapsedRatio < 2 / 3) {
       run.runId = kept.runId;
       run.starting = false;
-      setState({ ...initialState(), started: true, busy: !kept.masked, qr: kept.qr ?? null, masked: Boolean(kept.masked),
-                 status: kept.masked ? '已登录并查到角色' : '等待扫码' });
+      setState(previous => ({ ...initialState(), phase: kept.masked ? 'syncing' : 'scanning', busy: !kept.masked,
+                 qr: kept.qr ?? null, masked: Boolean(kept.masked),
+                 status: kept.masked ? '已登录并查到角色' : '等待扫码',
+                 report: previous.sample ? null : previous.report,
+                 sample: previous.sample, account: previous.account }));
       try {
         const stop = adapter.subscribe(run.runId, receive, connection => {
           if (!current(run) || run.finished) return;
@@ -556,7 +677,9 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, d
         // 续不上就安静地开新 run，不把用户卡在这里
         dispose();
         active.current = run;
-        setState({ ...initialState(), started: true, busy: true, status: '正在申请二维码…' });
+        setState(previous => ({ ...initialState(), phase: 'scanning', busy: true, status: '正在申请二维码…',
+                          report: previous.sample ? null : previous.report,
+                          sample: previous.sample, account: previous.account }));
       }
     }
     try {
@@ -587,15 +710,37 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, d
    * 示例态与真实采集态共用同一套渲染，只换按钮：示例给「返回扫码」。
    * 宿主自绘报表（renderReport）时也保留这个入口。
    */
-  const actionButton = state.sample
-    ? <button className="head-action" data-testid="exit-sample" type="button" onClick={closeFlow}>返回扫码</button>
-    : <button className="head-action" data-testid="recollect" type="button" onClick={begin}>重新采集</button>;
-  if (state.report) return <div className="zzz-login zzz-login-app" data-testid="zzz-stats-app" data-sample={state.sample || undefined}>
-    {renderReport
-      ? <div className="zzz-login-custom-report"><div className="zzz-login-custom-actions">{actionButton}</div>{renderReport(state.report, { runId: state.runId })}</div>
-      : <ZzzReport key={state.sample ? 'sample' : state.runId} report={state.report} actions={actionButton}/>}
-  </div>;
-  return <div className="zzz-login zzz-login-app" data-testid="zzz-stats-app">
-    <LoginPanel {...{ qr: state.qr, countdown, masked: state.masked, status: state.status, busy: state.busy, error: state.error, started: state.started, events: state.events, connection: state.connection, account: state.account }} onStart={begin} onReissue={active.current?.starting ? undefined : begin} onRestart={active.current?.starting ? undefined : begin} onClose={closeFlow} onSample={sampleReport ? showSample : undefined} demoImages={demoImages} agentPool={agentPool} sampleReport={sampleReport}/>
+  /*
+   * 档案数据与 phase 分开：
+   * - 有个人档案（unlocked）→ 下方渲染它，CTA 变「更新」
+   * - 只有示例 → 下方渲染示例，CTA 是「开启」
+   * - 同步中 → 下方继续显示上一次的（个人档案优先，否则示例），不渲染半成品
+   * 所以这里不再有「用报表整页替换首页」的分支：报表就长在首页里。
+   */
+  const personal = state.report && !state.sample ? state.report : null;
+  /*
+   * archive 只表示**真实个人档案**。示例由 LoginPanel 自己从 demoImages 取，
+   * 不要把示例塞进 archive——那会让 CTA 误判成「已解锁」。
+   */
+  const archive = personal;
+  const phase = state.phase === 'unlocked' && !personal ? 'idle' : state.phase;
+  function share() {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('view', 'report');
+      navigator.clipboard?.writeText?.(url.toString());
+    } catch { /* 分享失败不影响页面 */ }
+  }
+  return <div className="zzz-login zzz-login-app" data-testid="zzz-stats-app" data-phase={phase}>
+    <LoginPanel qr={state.qr} countdown={countdown} masked={state.masked} status={state.status} busy={state.busy}
+                      error={state.error} started={phase === 'scanning'} events={state.events}
+                      connection={state.connection} account={state.account} phase={phase} archive={archive}
+      onStart={active.current?.starting ? undefined : begin}
+      onReissue={active.current?.starting ? undefined : begin}
+      onRestart={active.current?.starting ? undefined : begin}
+      onClose={closeFlow}
+      onShare={share}
+      onSample={sampleReport ? showSample : undefined}
+      demoImages={demoImages} agentPool={agentPool} sampleReport={sampleReport}/>
   </div>;
 }

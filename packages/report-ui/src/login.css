@@ -623,3 +623,74 @@
   .zzz-login-dot { transition: background .18s ease; }
   .zzz-login-spinner { animation-duration: 1.6s; }
 }
+
+/*
+ * STATE 03：同步进度长在通讯卡片里（同一个容器，不另开弹窗）。
+ *
+ * 三条约束：
+ * ① 卡片尺寸尽量不变 —— 进度条与状态行占据的是原来「两行对话」的位置；
+ * ② 不编百分比 —— 拿不到总量时不显示「45%」，只画不确定进度的滑块；
+ * ③ 保留同一个代理人，不换人也不换主题色。
+ */
+.zzz-login-syncbar {
+  position: relative;
+  height: 4px;
+  margin: 14px 0 10px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, .09);
+  overflow: hidden;
+}
+
+.zzz-login-syncbar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 38%;
+  border-radius: 2px;
+  background: var(--zzz-login-accent);
+}
+
+/* 不确定进度：滑块来回走，表示「还在进行但不知道还剩多少」 */
+.zzz-login-syncbar-wait { animation: zzz-login-syncslide 1.5s ease-in-out infinite; }
+
+@keyframes zzz-login-syncslide {
+  0%   { left: -38%; width: 38%; }
+  50%  { left: 40%;  width: 45%; }
+  100% { left: 100%; width: 38%; }
+}
+
+.zzz-login-syncmeta {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 16px;
+  margin: 0;
+  color: var(--zzz-login-dim);
+  font-size: 12.5px;
+}
+.zzz-login-syncstage { color: var(--zzz-login-accent); font-weight: 600; }
+.zzz-login-syncnum { font-variant-numeric: tabular-nums; }
+
+/* 右侧转圈：整块替代 CTA 的位置，卡片宽度不变 */
+.zzz-login-syncspin {
+  display: grid; place-items: center;
+  width: 52px; height: 52px;
+  color: var(--zzz-login-accent);
+}
+.zzz-login-syncspin-on svg { animation: zzz-login-spin 1.6s linear infinite; }
+
+/* 已解锁后的「分享档案」：与示例标签同一行，权重低于 CTA */
+.zzz-login-share {
+  appearance: none;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 10px;
+  border: 0; border-radius: 6px;
+  background: none;
+  color: var(--zzz-login-dim);
+  font: inherit; font-size: 13px;
+  cursor: pointer;
+  transition: color .15s ease, background .15s ease;
+}
+.zzz-login-share:hover { color: var(--zzz-login-accent); background: rgba(255, 255, 255, .05); }
+
+@media (prefers-reduced-motion: reduce) {
+  .zzz-login-syncbar-wait { animation: none; left: 0; width: 100%; opacity: .5; }
+  .zzz-login-syncspin-on svg { animation-duration: 3s; }
+}

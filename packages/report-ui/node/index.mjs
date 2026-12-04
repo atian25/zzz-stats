@@ -80,7 +80,7 @@ export const AGENTS_DIR = fileURLToPath(new URL('../assets/intro/agents/', impor
 /** Landing 用的其他图片（预览截图）所在目录。 */
 export const INTRO_DIR = fileURLToPath(new URL('../assets/intro/', import.meta.url));
 
-export function buildLoginPage({ sampleReport = null, introImage = true, introBase = '/assets/intro/', agentBase = '/assets/intro/agents/' } = {}) {
+export function buildLoginPage({ sampleReport = null, demoImages = null, introImage = true, introBase = '/assets/intro/', agentBase = '/assets/intro/agents/' } = {}) {
   const assets = buildPageAssets({ entry: 'src/login-page.jsx' });
   const sample = sampleReport ? `<script type="application/json" id="zzz-sample-report">${escapeJson({ report: sampleReport })}</script>` : '';
   /*
@@ -89,12 +89,13 @@ export function buildLoginPage({ sampleReport = null, introImage = true, introBa
    * 图不存在时静默省略，页面退回纯文字说明。
    */
   /*
-   * 示例档案：两份截图（欧皇 / 非酋），只给地址不给字节。
-   * 两份高度一致，切换时页面不会跳。
+   * 示例档案：优先用宿主给的两份真实 report（前端用同一套 ZzzReport 渲染，图表可交互）；
+   * 宿主没给就退回包内自带的截图 —— 截图只是「有总比没有好」的降级，不是主路径。
    */
-  const demos = introImage
+  const fallbackShots = introImage
     ? [{ key: 'a', label: '欧皇档案', src: `${introBase}sample.jpg` }, { key: 'b', label: '非酋档案', src: `${introBase}sample-b.jpg` }]
     : [];
+  const demos = Array.isArray(demoImages) && demoImages.length ? demoImages : fallbackShots;
   const introScript = demos.length ? `<script type="application/json" id="zzz-demo-images">${escapeJson(demos)}</script>` : '';
   /*
    * 代理人只内嵌**文案配置**，头像走静态 URL（`agentBase` + 文件名）。

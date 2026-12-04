@@ -855,25 +855,48 @@ a{color:#3d5ad4}
  * 内容随仓库变化才需要重启，跟「配置每次现读」不冲突。
  * 缺目录、数据不完整或校验不过时返回 null，首页退化成只有扫码入口，不报错。
  */
-let sampleReportCache;
-function readSampleReport() {
-  if (sampleReportCache !== undefined) return sampleReportCache;
-  sampleReportCache = null;
+/*
+ * 首页两份示例：`baseline`（对外展示基线）与 `multigold`（测试数据）。
+ *
+ * 与截图方案的区别：这里交出去的是**完整的 report 对象**，前端用同一套 ZzzReport 渲染，
+ * 图表能动、Tab 能切、指标是真的。只有「算不出 report」时才退回截图。
+ *
+ * 两份都是 synthetic，uid 是 1000000x、昵称是中性占位名，不含任何人的真实账号。
+ */
+const SAMPLE_DATASETS = [
+  { key: 'a', label: '欧皇档案', dataset: 'baseline' },
+  { key: 'b', label: '非酋档案', dataset: 'multigold' },
+];
+const sampleCache = new Map();
+
+function readSample(dataset) {
+  if (sampleCache.has(dataset)) return sampleCache.get(dataset);
+  let report = null;
   try {
-    const dir = join(REPO_DIR, 'fixtures', 'baseline');
-    if (!existsSync(dir)) return null;
-    const files = {};
-    for (const name of readdirSync(dir)) {
-      if (name.endsWith('.json')) files[name] = JSON.parse(readFileSync(join(dir, name), 'utf8'));
+    const dir = join(REPO_DIR, 'fixtures', dataset);
+    if (existsSync(dir)) {
+      const files = {};
+      for (const name of readdirSync(dir)) {
+        if (name.endsWith('.json')) files[name] = JSON.parse(readFileSync(join(dir, name), 'utf8'));
+      }
+      const prepared = prepareReport({ files, cfg: readCfg(), iconUrls: iconUrl, logWarn: () => {} });
+      if (!prepared.fatal.length) report = prepared.report;
     }
-    const { report, fatal } = prepareReport({ files, cfg: readCfg(), iconUrls: iconUrl, logWarn: () => {} });
-    if (fatal.length) return null;
-    sampleReportCache = report;
-    console.log('[zzz] 首页示例报表已就绪（fixtures/baseline）');
   } catch (e) {
-    console.error('[zzz] 首页示例报表不可用：', redact(e?.message ?? e));
+    console.error(`[zzz] 首页示例不可用（${dataset}）：`, redact(e?.message ?? e));
   }
-  return sampleReportCache;
+  sampleCache.set(dataset, report);
+  return report;
+}
+
+function readDemoReports() {
+  const list = [];
+  for (const item of SAMPLE_DATASETS) {
+    const report = readSample(item.dataset);
+    if (report) list.push({ key: item.key, label: item.label, report });
+  }
+  if (list.length) console.log(`[zzz] 首页示例报表已就绪：${list.map(x => x.label).join(' / ')}`);
+  return list;
 }
 
 function readHomeHtml() {
@@ -882,7 +905,12 @@ function readHomeHtml() {
    * 数据来自仓库自带的脱敏 fixtures（synthetic: true），与任何人的账号无关；
    * 缺失时静默降级成「只有扫码入口」，不影响首页可用。
    */
-  return buildLoginPage({ sampleReport: readSampleReport() });
+  const demos = readDemoReports();
+  /*
+   * sampleReport 仍然传第一份：它同时是「示例」这条 URL / onSample 回退路径的数据源。
+   * demoImages 现在装的是 report 对象（字段名沿用，前端优先渲染 report、没有才用 src 截图）。
+   */
+  return buildLoginPage({ sampleReport: demos[0]?.report ?? null, demoImages: demos.length ? demos : null });
 }
 
 const server = createServer((req, res) => {
