@@ -109,6 +109,8 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
   const [manual, setManual] = useState(false);
   const [hovered, setHovered] = useState(false);
   const go = delta => setAgentIndex(i => (i + delta + agents.length) % agents.length);
+  /* 装饰点：每侧 3 个，第 0 个是「靠近当前」的那颗，略亮一点 */
+  const dots = [0, 1, 2].map(k => k);
   /** 随机通讯：从当前这位之外随机挑一位，避免点了没反应（原地不动）。 */
   const shuffle = () => {
     setManual(true);
@@ -163,33 +165,26 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
           </div>
         </div>
         {/*
-         * 轮播控件：左右箭头 + 一窗圆点 + 随机通讯。
-         * 角色有 24 位，全画出来会排成一条点线；只显示当前附近的几个，
-         * 让「还有更多」这件事靠箭头和两侧的省略点表达。
+         * 轮播控件：‹ 圆点 ● ● [随机] ● ● 圆点 ›
+         *
+         * 圆点**纯装饰**：不可点击、不区分当前位、切完恢复灰色。
+         * 这里不是分页器，是「一个可以一直翻下去的代理人调频」——
+         * 只用左右箭头与中间的随机按钮做入口，交互语义更单一。
          */}
         {agents.length > 1 && <div className="zzz-login-nav">
-          <button className="zzz-login-arrow" type="button" data-testid="agent-prev" aria-label="上一位"
+          <button className="zzz-login-arrow" type="button" data-testid="agent-prev" aria-label="上一位代理人"
             onClick={() => { setManual(true); go(-1); }}>‹</button>
-          <div className="zzz-login-dots" role="tablist" aria-label="切换代理人">
-            {windowIndexes(agents.length, agentIndex).map(i => (
-              <button
-                key={agents[i].name}
-                type="button"
-                role="tab"
-                aria-selected={i === agentIndex}
-                aria-label={agents[i].name}
-                data-testid="agent-dot"
-                className={`zzz-login-dot${i === agentIndex ? ' zzz-login-dot-on' : ' zzz-login-dot-off'}`}
-                onClick={() => { setManual(true); setAgentIndex(i); }}
-              />
-            ))}
+          <div className="zzz-login-dots" aria-hidden="true">
+            {dots.map((k, i) => <span key={i} className={`zzz-login-dot${k === 0 ? ' zzz-login-dot-near' : ''}`}/>)}
           </div>
-          <button className="zzz-login-arrow" type="button" data-testid="agent-next" aria-label="下一位"
-            onClick={() => { setManual(true); go(1); }}>›</button>
-          <button className="zzz-login-shuffle" type="button" data-testid="agent-shuffle" onClick={shuffle}>
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 4.5h2.6c1 0 1.6.5 2.1 1.2l2.6 4.6c.5.7 1.1 1.2 2.1 1.2H14"/><path d="M2 11.5h2.6c1 0 1.6-.5 2.1-1.2"/><path d="M9.8 5.7c.5-.7 1.1-1.2 2.1-1.2H14"/><path d="m12 2.6 2 1.9-2 1.9M12 9.6l2 1.9-2 1.9"/></svg>
-            随机通讯
+          <button className="zzz-login-shuffle" type="button" data-testid="agent-shuffle" aria-label="随机通讯" onClick={shuffle}>
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 4.8h2.4c.9 0 1.5.5 2 1.1l2.4 4.2c.4.6 1.1 1.1 2 1.1H14"/><path d="M2 11.2h2.4c.9 0 1.5-.5 2-1.1"/><path d="M9.6 5.9c.4-.6 1.1-1.1 2-1.1H14"/><path d="m12.2 2.6 1.9 2.2-1.9 2.2M12.2 9l1.9 2.2-1.9 2.2"/></svg>
           </button>
+          <div className="zzz-login-dots" aria-hidden="true">
+            {dots.map((k, i) => <span key={i} className={`zzz-login-dot${k === 0 ? ' zzz-login-dot-near' : ''}`}/>)}
+          </div>
+          <button className="zzz-login-arrow" type="button" data-testid="agent-next" aria-label="下一位代理人"
+            onClick={() => { setManual(true); go(1); }}>›</button>
         </div>}
       </div>
       <section className="zzz-login-archive">

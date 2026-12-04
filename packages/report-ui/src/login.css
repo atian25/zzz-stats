@@ -361,11 +361,16 @@
 }
 .zzz-login-invite-actions .zzz-login-button.zzz-login-primary { padding: 12px 22px; }
 
-/* 轮播控件整行：箭头 + 圆点 + 随机通讯，居中排 */
+/*
+ * 轮播控件一行：‹  ● ● ● [随机] ● ● ●  ›
+ *
+ * 圆点只是「前后还有别人」的视觉暗示，不是分页器：
+ * 尺寸压到 4px、颜色压到 #2f2f38，明显弱于操作控件。
+ */
 .zzz-login-nav {
   display: flex; align-items: center; justify-content: center;
-  gap: 10px;
-  margin-top: 14px;
+  gap: 14px;
+  margin-top: 16px;
 }
 
 .zzz-login-arrow {
@@ -383,18 +388,17 @@
 
 .zzz-login-shuffle {
   appearance: none;
-  display: inline-flex; align-items: center; gap: 6px;
-  margin-left: 6px;
-  padding: 4px 10px;
-  border: 0; border-left: 1px solid var(--zzz-login-edge);
-  border-radius: 0;
-  background: none;
-  color: var(--zzz-login-dim);
-  font: inherit; font-size: 12.5px;
+  width: 34px; height: 34px;
+  display: grid; place-items: center;
+  padding: 0;
+  border: 0; border-radius: 50%;
+  background: var(--zzz-login-accent);
+  color: #16161a;
   cursor: pointer;
-  transition: color .15s ease;
+  transition: transform .15s ease, box-shadow .15s ease;
 }
-.zzz-login-shuffle:hover { color: var(--zzz-login-accent); }
+.zzz-login-shuffle:hover { transform: scale(1.06); box-shadow: 0 0 0 4px rgba(245, 192, 74, .16); }
+.zzz-login-shuffle:active { transform: scale(.97); }
 .zzz-login-shuffle svg { flex: 0 0 auto; }
 
 /*
@@ -404,32 +408,18 @@
  */
 .zzz-login-dots {
   display: flex; align-items: center;
-  gap: 0;
+  gap: 6px;
   flex: 0 0 auto;
 }
-/* 槽位：宽度固定，圆点由 ::before 画，尺寸变化不影响布局 */
+/* 装饰点：4px、极暗，纯视觉暗示，不接受点击与高亮 */
 .zzz-login-dot {
-  appearance: none;
-  position: relative;
-  width: 13px; height: 16px;
-  padding: 0; border: 0;
-  background: none;
-  cursor: pointer;
+  width: 4px; height: 4px;
+  border-radius: 50%;
+  background: #2f2f38;
+  flex: 0 0 auto;
 }
-.zzz-login-dot::before {
-  content: "";
-  position: absolute;
-  top: 50%; left: 50%;
-  width: 6px; height: 6px;
-  /* 999px 而不是固定值：选中态宽 18px，固定 4px 会画成方块 */
-  border-radius: 999px;
-  background: #3d3d47;
-  transform: translate(-50%, -50%);
-  transition: width .18s ease, background .18s ease;
-}
-.zzz-login-dot:hover::before { background: #62626d; }
-.zzz-login-dot-on::before { width: 18px; background: var(--zzz-login-accent); }
-.zzz-login-dot-off::before { background: #3d3d47; }
+/* 靠内的一颗稍微亮一点，让这条「点线」有方向感 */
+.zzz-login-dot-near { background: #3f3f4a; }
 .zzz-login-dot:focus-visible { outline: 2px solid var(--zzz-login-accent); outline-offset: 3px; }
 
 /* 切换代理人：淡入 + 3px 上移，比纯淡入更像「换了一个人在说话」 */
