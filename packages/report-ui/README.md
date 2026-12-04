@@ -31,6 +31,8 @@ function App() { return <ZzzStatsApp adapter={adapter} />; }
 
 完成后「重新采集」是低频操作，作为 `ZzzReport` 的 `actions` 插槽渲染在标题行右端（幽灵小按钮），不单独占一行；宿主也可以传自己的按钮。
 
+入口页自带一张报表缩略图（`assets/intro/sample.jpg`，来自 `docs/preview.png` 的顶部，脱敏基线），由 `buildLoginPage()` 以 data URL 内嵌，`introImage: false` 可关掉。图里的账号是仓库自带的合成测试数据，不是真实账号。
+
 入口可选传 `sampleReport`（一份已算好的 report）：「开始扫码」旁边会多一个「看示例报表」，点了直接渲染它，**不登录、不调 adapter、不发起任何采集请求**，右上角换成「返回扫码」。不传就只有扫码入口。`buildLoginPage({ sampleReport })` 会把示例内嵌进页面，服务端据此让新访客先看效果。
 
 其他宿主实现一个 adapter 即可，不必使用 HTTP：

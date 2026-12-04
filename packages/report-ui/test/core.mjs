@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { prepareReport, buildPageAssets, buildReport } from '../node/index.mjs';
+import { prepareReport, buildPageAssets, buildReport, buildLoginPage } from '../node/index.mjs';
 import { computeReport } from '../core/index.mjs';
 import { buildOption } from '../src/chart-option.js';
 import { visibleIndices } from '../src/logic.js';
@@ -50,6 +50,17 @@ export async function runCore() {
   }
   assert.equal(JSON.stringify(files),snapshot,'Input fixtures not mutated');
   const assets=buildPageAssets(); assert.ok(assets.javascript.length>10000);assert.ok(assets.css.length>1000);
+  /*
+   * 扫码入口由 SDK 自己生成，示意图是随包发布的资源。缺了会静默退回纯文字，
+   * 所以这里钉住它：图必须在、必须是内嵌 data URL（首页自包含，不依赖网络）。
+   */
+  const loginHtml=buildLoginPage();
+  assert.ok(loginHtml.includes('id="zzz-login-root"'),'login root');
+  const intro=loginHtml.match(/id="zzz-intro-image">([^<]+)<\/script>/);
+  assert.ok(intro,'intro image must ship with the package');
+  assert.match(JSON.parse(intro[1]).src,/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1000,}$/);
+  assert.equal(buildLoginPage({introImage:false}).includes('id="zzz-intro-image"'),false,'introImage:false must omit it');
+  assert.equal(buildLoginPage({sampleReport:{meta:{nickname:'X'}}}).includes('id="zzz-sample-report"'),true,'sample report embeds');
   const built=buildReport({files,pageAssets:assets});assert.deepEqual(built.fatal,[]);assert.ok(built.html.includes('id="zzz-report-data"'));
   assert.equal(built.html.includes('/*__'),false);
   assert.deepEqual(normalize(JSON.parse(built.html.match(/id="zzz-report-data">([^<]+)<\/script>/)[1]).report),normalize(R));

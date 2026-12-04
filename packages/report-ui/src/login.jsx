@@ -43,25 +43,30 @@ function projectEvent(event) {
 }
 
 /** Presentational only: callbacks, QR and countdown are supplied by the host. */
-export function LoginPanel({ qr = null, countdown = null, masked = false, status = '等待扫码', busy = false, error = '', started = false, onStart, onReissue, onRestart, onSample }) {
+export function LoginPanel({ qr = null, countdown = null, masked = false, status = '等待扫码', busy = false, error = '', started = false, introImage = null, onStart, onReissue, onRestart, onSample }) {
   const label = safeText(status, '正在处理…');
   const message = safeText(error, error ? '操作失败，请重新开始' : '');
   const source = typeof qr?.dataUrl === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(qr.dataUrl) ? qr.dataUrl : null;
   return <section className="zzz-login zzz-login-panel" data-testid="login-panel">
     {!started ? <div className="zzz-login-intro">
       <p className="zzz-login-eyebrow">绝区零 · 调频统计</p>
-      <h1>扫码，生成你的调频报表</h1>
-      <p>用米游社 App 扫码，取回六个频道的调频记录，直接在这里查看统计报表。</p>
-      <div className="zzz-login-preview" aria-label="报表内容预览说明">
-        <strong>一眼看清你的调频记录</strong>
-        <span>总抽数与 UP 统计 · 版本趋势 · 抽卡详情 · 代理人与专武汇总</span>
-      </div>
+      <h1>扫码，看看你的抽卡战绩</h1>
+      <p>用米游社 App 扫码，不需要输入账号密码。</p>
+      <figure className="zzz-login-preview" aria-label="报表内容预览">
+        {/* 有图就不再说一遍图里已经写了什么；只有拿不到图时才用文字兜底。 */}
+        {introImage
+          ? <img className="zzz-login-preview-img" src={introImage} alt="调频报表预览：称号、每 UP 抽数与版本趋势" width="860" height="448" loading="eager" decoding="async"/>
+          : <figcaption>
+              <strong>欧非、保底、每 UP 成本</strong>
+              <span>六个频道汇总成一张报表，点开就能看。</span>
+            </figcaption>}
+      </figure>
       <div className="zzz-login-actions">
         <button className="zzz-login-button zzz-login-primary" type="button" onClick={onStart} disabled={busy || !onStart}>开始扫码</button>
         {/* 先看示例再决定要不要扫码：不做登录、不发请求，纯本地演示。 */}
         {onSample && <button className="zzz-login-button" type="button" onClick={onSample} data-testid="view-sample">看示例报表</button>}
       </div>
-      <p className="zzz-login-fineprint">{onSample ? '示例数据是仓库自带的脱敏测试集，不读取任何人的账号。' : ''}二维码仅在点击后申请。登录凭据由采集端管理，不交给报表组件；数据保留方式由宿主决定。</p>
+      {onSample && <p className="zzz-login-fineprint">示例是仓库自带的测试数据，不读取任何人的账号。</p>}
     </div> : <>
       <header className="zzz-login-heading"><h2 role="status" aria-live="polite">{label}</h2>
         <button className="zzz-login-button" type="button" onClick={onRestart} disabled={!onRestart}>重新开始</button>
@@ -126,8 +131,11 @@ function closeSubscription(run) {
  * sampleReport (optional): an already-prepared report shown by the intro's
  * 「看示例报表」button. It never touches the adapter, so nothing is logged in
  * and nothing is fetched; the sample lives only in this component's state.
+ *
+ * introImage (optional): a data URL preview of the report, shown in the intro.
+ * It is purely illustrative; omitting it leaves the text-only intro.
  */
-export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport }) {
+export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, introImage }) {
   const [state, setState] = useState(initialState);
   const [previousAdapter, setPreviousAdapter] = useState(() => adapter);
   if (previousAdapter !== adapter) {
@@ -260,7 +268,7 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport })
       : <ZzzReport key={state.sample ? 'sample' : state.runId} report={state.report} actions={actionButton}/>}
   </div>;
   return <div className="zzz-login zzz-login-app" data-testid="zzz-stats-app">
-    <LoginPanel {...{ qr: state.qr, countdown, masked: state.masked, status: state.status, busy: state.busy, error: state.error, started: state.started }} onStart={begin} onReissue={active.current?.starting ? undefined : begin} onRestart={active.current?.starting ? undefined : begin} onSample={sampleReport ? showSample : undefined}/>
+    <LoginPanel {...{ qr: state.qr, countdown, masked: state.masked, status: state.status, busy: state.busy, error: state.error, started: state.started }} onStart={begin} onReissue={active.current?.starting ? undefined : begin} onRestart={active.current?.starting ? undefined : begin} onSample={sampleReport ? showSample : undefined} introImage={introImage}/>
     {state.started && <CollectionStatus events={state.events} connection={state.connection}/>}
   </div>;
 }

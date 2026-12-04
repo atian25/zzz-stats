@@ -20,5 +20,5 @@ export interface PrepareOptions {
 }
 export function prepareReport(options: PrepareOptions): PreparedReport;
 export function buildPageAssets(options?: { entry?: string }): PageAssets;
-export function buildLoginPage(options?: { sampleReport?: Report | null }): string;
+export function buildLoginPage(options?: { sampleReport?: Report | null; introImage?: boolean }): string;
 export function buildReport(options: PrepareOptions & { pageAssets?: PageAssets }): PreparedReport & { html: string };

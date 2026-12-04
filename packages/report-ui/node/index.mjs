@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { prepareReport } from './prepare.mjs';
@@ -52,14 +53,37 @@ export function buildPageAssets({ entry = 'src/page.jsx' } = {}) {
 }
 
 /**
+ * 入口示意图：`assets/intro/sample.jpg` 的 data URL。读一次就缓存 —— 它是发布资产，
+ * 不随账号或配置变化。缺失时返回 null，首页退回纯文字说明而不是坏图。
+ */
+let introImageCache;
+function readIntroImage() {
+  if (introImageCache !== undefined) return introImageCache;
+  try {
+    const file = fileURLToPath(new URL('../assets/intro/sample.jpg', import.meta.url));
+    introImageCache = `data:image/jpeg;base64,${readFileSync(file).toString('base64')}`;
+  } catch {
+    introImageCache = null;
+  }
+  return introImageCache;
+}
+
+/**
  * 扫码首页。`sampleReport` 若给出，会在入口多一个「看示例报表」按钮，
  * 直接渲染这份报表（不登录、不发请求）；不给就只有扫码入口。
  * Fresh data/config/assets on each call; callers may cache versioned bundles explicitly.
  */
-export function buildLoginPage({ sampleReport = null } = {}) {
+export function buildLoginPage({ sampleReport = null, introImage = true } = {}) {
   const assets = buildPageAssets({ entry: 'src/login-page.jsx' });
   const sample = sampleReport ? `<script type="application/json" id="zzz-sample-report">${escapeJson({ report: sampleReport })}</script>` : '';
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>绝区零 · 扫码采集</title><style>html,body{margin:0;background:#16161a}${assets.css.replace(/<\/style/gi, '<\\/style')}</style></head><body><div id="zzz-login-root"></div>${sample}<script>${assets.javascript.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
+  /*
+   * 入口示意图：包内自带的一张缩略图（README 预览图的顶部），base64 内嵌。
+   * 这样首页仍是自包含的单个 HTML —— 不需要额外静态路由，也不会外链。
+   * 图不存在时静默省略，页面退回纯文字说明。
+   */
+  const intro = introImage ? readIntroImage() : null;
+  const introScript = intro ? `<script type="application/json" id="zzz-intro-image">${escapeJson({ src: intro })}</script>` : '';
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>绝区零 · 扫码采集</title><style>html,body{margin:0;background:#16161a}${assets.css.replace(/<\/style/gi, '<\\/style')}</style></head><body><div id="zzz-login-root"></div>${introScript}${sample}<script>${assets.javascript.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
 }
 
 /**

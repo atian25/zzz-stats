@@ -32,6 +32,8 @@ export function ZzzStatsApp(props: {
   renderReport?: (report: Report, context: { runId: string }) => ReactNode;
   /** Already-prepared report for the intro's 「看示例报表」button; never touches the adapter. */
   sampleReport?: Report | null;
+  /** Data URL preview shown in the intro; purely illustrative, omitted means text-only. */
+  introImage?: string | null;
 }): ReactNode;
 export function LoginPanel(props: Record<string, any>): ReactNode;
 export function CollectionStatus(props: Record<string, any>): ReactNode;
