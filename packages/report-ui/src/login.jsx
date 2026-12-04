@@ -385,7 +385,7 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, i
          * 会让早已过期的码重新变成满倒计时。拿不到 issuedAt 才退回本地时间。
          */
         const issued = Number.isFinite(data.issuedAt) ? data.issuedAt : Date.now();
-        return { ...s, qr: { dataUrl: data.dataUrl, expiresAt: data.ttlMs ? issued + data.ttlMs : null },
+        return { ...s, qr: { dataUrl: data.dataUrl, ttlMs: data.ttlMs, expiresAt: data.ttlMs ? issued + data.ttlMs : null },
                  masked: revealed ? s.masked : false, status: revealed ? s.status : '等待扫码' };
       });
       else if (type === 'account') update(run, s => ({ ...s, masked: true, status: '已登录并查到角色', account: { nickname: safeText(data.nickname), uid: safeText(data.uid) } }));
@@ -412,13 +412,18 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, i
       }
     };
     /*
-     * 续上刚才关掉的那次扫码：码还没过期就直接重订阅原 run。
-     * SSE 会重放 qr/stage 事件，二维码与进度原样回来，因此不必再申请一张新码。
-     * 距过期不足 3 秒就当过期处理，免得刚显示就失效。
+     * 续上刚才关掉的那次扫码：剩余时间还够就直接重订阅原 run。
+     * SSE 会重放 qr/stage 事件，二维码与进度原样回来，不必再申请一张新码。
+     *
+     * 判据很简单：**剩余不足 2/3 就换新的**。不追求把最后几秒也榨干——
+     * 快过期的码让用户扫，换来的是「扫了没反应」和一次重来。
      */
     const kept = resume.current;
     resume.current = null;
-    if (kept && (!kept.qr || !kept.qr.expiresAt || kept.qr.expiresAt > Date.now() + 3000)) {
+    const keepFresh = kept && kept.qr && kept.qr.expiresAt && kept.qr.ttlMs
+      ? kept.qr.expiresAt - Date.now() > kept.qr.ttlMs * 2 / 3
+      : Boolean(kept);
+    if (kept && keepFresh) {
       run.runId = kept.runId;
       run.starting = false;
       setState({ ...initialState(), started: true, busy: !kept.masked, qr: kept.qr ?? null, masked: Boolean(kept.masked),
