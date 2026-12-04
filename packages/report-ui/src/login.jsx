@@ -140,10 +140,14 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
     });
   };
   useEffect(() => {
-    if (manual || hovered || agents.length < 2) return undefined;
+    /*
+     * 同步中（phase==='syncing'）**必须停轮播**：STATE 03 是「这一位代理人陪你把回忆找完」，
+     * 半路换人会打断那句话。弹窗打开时同理。
+     */
+    if (manual || hovered || phase !== 'idle' || agents.length < 2) return undefined;
     const timer = setInterval(() => setAgentIndex(i => (i + 1) % agents.length), 5000);
     return () => clearInterval(timer);
-  }, [manual, hovered, agents.length]);
+  }, [manual, hovered, phase, agents.length]);
   const agent = agents[agentIndex] ?? { name: '', greeting: '', lines: [] };
   /*
    * 同步文案全部来自后端真实阶段：
