@@ -154,7 +154,8 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
           </div>}
           <div className="zzz-login-invite-copy" key={`copy-${agent.name}`} aria-live="polite">
             {/* 每个角色有自己的问候语，不只是换名字 */}
-            <p className="zzz-login-invite-greeting">{agent.greeting}</p>
+            {/* 问候语用该代理人的专属主题色：他是这张卡片里最显眼的字，也是主动开口的人 */}
+            <p className="zzz-login-invite-greeting" style={agent.theme ? { color: agent.theme } : undefined}>{agent.greeting}</p>
             {agent.lines.map((line, i) => <p key={i} className={`zzz-login-invite-line${i === agent.lines.length - 1 ? ' zzz-login-highlight' : ''}`}>{line}</p>)}
           </div>
           <div className="zzz-login-invite-actions">

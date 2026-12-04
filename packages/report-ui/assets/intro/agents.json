@@ -9,7 +9,8 @@
       ],
       "icon": "agents/薇薇安.jpg",
       "weight": 1.2,
-      "pinned": true
+      "pinned": true,
+      "theme": "#b9a6ff"
     },
     {
       "name": "叶瞬光",
@@ -19,7 +20,8 @@
         "但只要终点有你，等待就有意义。"
       ],
       "icon": "agents/叶瞬光.jpg",
-      "weight": 1.3
+      "weight": 1.3,
+      "theme": "#ffd166"
     },
     {
       "name": "挽昼",
@@ -29,7 +31,8 @@
         "往后的旅途，我们依旧并肩而行。"
       ],
       "icon": "agents/挽昼.jpg",
-      "weight": 1.1
+      "weight": 1.1,
+      "theme": "#8fd4ff"
     },
     {
       "name": "知更鸟",
@@ -39,7 +42,8 @@
         "有你参与的乐章，才是最动听的。"
       ],
       "icon": "agents/知更鸟.jpg",
-      "weight": 1.2
+      "weight": 1.2,
+      "theme": "#a6d8ff"
     },
     {
       "name": "卡芙卡",
@@ -49,7 +53,8 @@
         "命运的丝线，终究会让我们相遇。"
       ],
       "icon": "agents/卡芙卡.jpg",
-      "weight": 1.3
+      "weight": 1.3,
+      "theme": "#f0a6d8"
     },
     {
       "name": "南宫羽",
@@ -59,7 +64,8 @@
         "妄想天使，永远为你应援！"
       ],
       "icon": "agents/南宫羽.jpg",
-      "weight": 1.1
+      "weight": 1.1,
+      "theme": "#ff9ec4"
     },
     {
       "name": "爱芮",
@@ -69,7 +75,8 @@
         "能够成为你的代理人，真的超级开心！"
       ],
       "icon": "agents/爱芮.jpg",
-      "weight": 1.2
+      "weight": 1.2,
+      "theme": "#ffc2d1"
     },
     {
       "name": "千夏",
@@ -79,7 +86,8 @@
         "至少今天，也有人在期待与你见面。"
       ],
       "icon": "agents/千夏.jpg",
-      "weight": 1.1
+      "weight": 1.1,
+      "theme": "#9fe6c8"
     },
     {
       "name": "照",
@@ -89,7 +97,8 @@
         "我就会是值得你信赖的搭档。"
       ],
       "icon": "agents/照.jpg",
-      "weight": 1.0
+      "weight": 1.0,
+      "theme": "#c9d4e8"
     },
     {
       "name": "普罗米娅",
@@ -99,7 +108,8 @@
         "无论前路如何，我都会与你同行。"
       ],
       "icon": "agents/普罗米娅.jpg",
-      "weight": 1.1
+      "weight": 1.1,
+      "theme": "#c7b3ff"
     },
     {
       "name": "克拉蕾",
@@ -109,7 +119,8 @@
         "值得珍惜的，从来不只是稀有度。"
       ],
       "icon": "agents/克拉蕾.jpg",
-      "weight": 1.0
+      "weight": 1.0,
+      "theme": "#ffd9a0"
     },
     {
       "name": "洛克茜",
@@ -119,7 +130,8 @@
         "无论结果如何，我都会一如既往地为您提供协助。"
       ],
       "icon": "agents/洛克茜.jpg",
-      "weight": 1.0
+      "weight": 1.0,
+      "theme": "#e8c3a0"
     },
     {
       "name": "星见雅",
@@ -129,7 +141,8 @@
         "既已相遇，便一同前行。"
       ],
       "icon": "agents/星见雅.jpg",
-      "weight": 1.0
+      "weight": 1.0,
+      "theme": "#c3cfe6"
     },
     {
       "name": "橘福福",
@@ -139,7 +152,8 @@
         "有本师姐罩着你，怕什么！"
       ],
       "icon": "agents/橘福福.jpg",
-      "weight": 1.1
+      "weight": 1.1,
+      "theme": "#ffbe7a"
     },
     {
       "name": "妮可",
@@ -149,7 +163,8 @@
         "放心，狡兔屋可不会丢下自己的伙伴！"
       ],
       "icon": "agents/妮可.jpg",
-      "weight": 1.0
+      "weight": 1.0,
+      "theme": "#ffb3c7"
     },
     {
       "name": "耀嘉音",
@@ -159,7 +174,8 @@
         "与你相遇的那一刻，就是最闪耀的时刻。"
       ],
       "icon": "agents/耀嘉音.jpg",
-      "weight": 1.2
+      "weight": 1.2,
+      "theme": "#ffe08a"
     },
     {
       "name": "浮波柚叶",
@@ -169,7 +185,8 @@
         "下次，就让我们一起捉弄坏运气吧！"
       ],
       "icon": "agents/浮波柚叶.jpg",
-      "weight": 1.1
+      "weight": 1.1,
+      "theme": "#b8e986"
     },
     {
       "name": "爱丽丝",
@@ -179,7 +196,8 @@
         "今后的每一次委托，也请让我陪在你身边。"
       ],
       "icon": "agents/爱丽丝.jpg",
-      "weight": 1.0
+      "weight": 1.0,
+      "theme": "#ffd6e8"
     },
     {
       "name": "艾莲",
@@ -189,7 +207,8 @@
         "欧皇还是非酋都无所谓，下次记得叫我。"
       ],
       "icon": "agents/艾莲.jpg",
-      "weight": 0.9
+      "weight": 0.9,
+      "theme": "#a8c8f0"
     },
     {
       "name": "比利",
@@ -199,7 +218,8 @@
         "真正的英雄，绝不会抛下自己的搭档！"
       ],
       "icon": "agents/比利.jpg",
-      "weight": 0.9
+      "weight": 0.9,
+      "theme": "#ffcf6b"
     },
     {
       "name": "简·杜",
@@ -209,7 +229,8 @@
         "毕竟，我现在不就在你面前吗？"
       ],
       "icon": "agents/简杜.jpg",
-      "weight": 1.0
+      "weight": 1.0,
+      "theme": "#f5b8d0"
     },
     {
       "name": "仪玄",
@@ -219,7 +240,8 @@
         "既然有缘同行，便好好珍惜当下。"
       ],
       "icon": "agents/仪玄.jpg",
-      "weight": 1.2
+      "weight": 1.2,
+      "theme": "#b5c9d9"
     },
     {
       "name": "安比",
@@ -229,7 +251,8 @@
         "但只要搭档还在，故事就没有结束。"
       ],
       "icon": "agents/安比.jpg",
-      "weight": 0.9
+      "weight": 0.9,
+      "theme": "#cfd8e8"
     },
     {
       "name": "柏妮思",
@@ -239,7 +262,8 @@
         "干杯！敬我们每一次热烈的相遇！"
       ],
       "icon": "agents/柏妮思.jpg",
-      "weight": 1.0
+      "weight": 1.0,
+      "theme": "#ffc98a"
     }
   ]
 }
