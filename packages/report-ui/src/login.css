@@ -131,6 +131,9 @@
 .zzz-login-dialog-log { border-top: 1px solid var(--zzz-login-edge); padding-top: 10px; }
 .zzz-login-dialog-log .zzz-login-progress { width: auto; margin: 0; padding: 0; }
 .zzz-login-dialog-log .zzz-login-events li { font-size: 13px; padding: 6px 0; }
+.zzz-login-dialog-log .zzz-login-events li:last-child { border-bottom: 0; }
+.zzz-login-count { color: var(--zzz-login-dim); font-size: 12px; }
+.zzz-login-more { margin: 0 0 6px; color: var(--zzz-login-dim); font-size: 12px; }
 
 .zzz-login-qrbox { text-align: center; margin-inline: auto; max-width: 300px; }
 .zzz-login-qrwrap { position: relative; width: min(100%, 280px); aspect-ratio: 1; margin-inline: auto; overflow: hidden; border-radius: 10px; background: #fff; }

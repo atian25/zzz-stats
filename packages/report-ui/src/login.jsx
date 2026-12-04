@@ -141,8 +141,15 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
 }
 
 /** Render only public, textual progress; no event object is spread onto DOM. */
-export function CollectionStatus({ events = [], connection = '' }) {
-  const rows = events.flatMap((event, index) => {
+/**
+ * 进度展示：只留最近几条，并且把同一条重复出现的次数合并成 ×N。
+ *
+ * 原来是把所有事件原样列出，一次采集下来十几行，扫码时看着像日志窗口。
+ * 用户只关心「现在到哪一步」，历史步骤留最近的做上下文就够了。
+ */
+export function CollectionStatus({ events = [], connection = '', limit = 4 }) {
+  const all = [];
+  for (const [index, event] of events.entries()) {
     const d = event?.data || {};
     let text = '';
     if (event.type === 'stage') text = safeText(d.label);
@@ -151,13 +158,22 @@ export function CollectionStatus({ events = [], connection = '' }) {
       const nickname = safeText(d.nickname), uid = safeText(d.uid);
       text = `账号：${nickname || '已登录'}${uid ? `（UID ${uid}）` : ''}`;
     } else if (event.type === 'cancelled') text = `这次运行已结束：${safeText(d.reason, '已取消')}`;
-    if (!text) return [];
-    return [<li key={`${d.seq ?? index}-${event.type}`} data-tone={['ok', 'muted', 'warn', 'error'].includes(d.tone) ? d.tone : undefined}>
-      <span>{text}</span>{Number.isFinite(d.elapsed) && d.elapsed >= 0 && <span className="zzz-login-elapsed">{(d.elapsed / 1000).toFixed(1)}s</span>}
-    </li>];
-  });
-  return <section className="zzz-login zzz-login-progress" aria-label="采集进度" data-testid="collection-status">
-    {rows.length > 0 && <ol className="zzz-login-events">{rows}</ol>}
+    if (!text) continue;
+    const prev = all.at(-1);
+    // 连续同名的阶段合并：既短，又能看出「重试了几次」
+    if (prev && prev.text === text) { prev.count += 1; prev.elapsed = d.elapsed; continue; }
+    all.push({ key: `${d.seq ?? index}-${event.type}`, text, tone: d.tone, elapsed: d.elapsed, count: 1 });
+  }
+  const shown = all.slice(-limit);
+  const hidden = all.length - shown.length;
+  return <section className="zzz-login zzz-login-progress" aria-label="采集进度" data-testid="collection-status" data-total={all.length} data-hidden={hidden}>
+    {hidden > 0 && <p className="zzz-login-more">前面还有 {hidden} 步</p>}
+    {shown.length > 0 && <ol className="zzz-login-events">{shown.map(row =>
+      <li key={row.key} data-tone={['ok', 'muted', 'warn', 'error'].includes(row.tone) ? row.tone : undefined}>
+        <span>{row.text}{row.count > 1 && <span className="zzz-login-count">{` ×${row.count}`}</span>}</span>
+        {Number.isFinite(row.elapsed) && row.elapsed >= 0 && <span className="zzz-login-elapsed">{(row.elapsed / 1000).toFixed(1)}s</span>}
+      </li>)}
+    </ol>}
     {connection === 'reconnecting' && <p className="zzz-login-connection" role="status">连接中断，正在重连…</p>}
     {connection === 'invalid-event' && <p className="zzz-login-connection" role="status">收到无效进度消息，等待后续更新…</p>}
   </section>;
@@ -183,8 +199,12 @@ function closeSubscription(run) {
  *
  * introImage (optional): a data URL preview of the report, shown in the intro.
  * It is purely illustrative; omitting it leaves the text-only intro.
+ *
+ * urlState (optional): { read(): 'home'|'sample'|'scan', write(view), subscribe(fn) }
+ * lets the host mirror the view into the URL so refresh/back work. The component
+ * never touches history itself — that stays the host's decision.
  */
-export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, introImage }) {
+export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, introImage, urlState }) {
   const [state, setState] = useState(initialState);
   const [previousAdapter, setPreviousAdapter] = useState(() => adapter);
   if (previousAdapter !== adapter) {
@@ -235,6 +255,45 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, i
     setState(initialState());
   }
 
+  /*
+   * URL 同步：视图（首页/示例/扫码）写进 URL，刷新与浏览器后退都能回到原处。
+   * 组件本身不碰 history —— 通过 urlState 交给宿主，宿主可以换成 hash 或路由库。
+   */
+  const restored = useRef(false);
+  const view = state.report ? (state.sample ? 'sample' : 'report') : state.started ? 'scan' : 'home';
+  const urlApi = useRef(urlState);
+  urlApi.current = urlState;
+  /*
+   * 首帧不写 URL：那时还没读 URL 还原视图，写了会把 ?view=sample 冲掉。
+   * restore 完成后（restored.current 已置位）才允许回写。
+   */
+  useEffect(() => {
+    if (!restored.current) return;
+    try { urlApi.current?.write?.(view); } catch { /* 宿主 URL 写失败不影响功能 */ }
+  }, [view]);
+  /*
+   * 首次挂载时按 URL 还原视图（刷新场景）。只在挂载时读一次，
+   * 之后由 write 维护，避免和用户操作互相打架。
+   */
+  useEffect(() => {
+    if (restored.current) return;
+    restored.current = true;
+    try {
+      const initial = urlApi.current?.read?.();
+      if (initial === 'sample') showSample();
+    } catch { /* 读 URL 失败就保持首页 */ }
+  }, []);
+
+  useEffect(() => {
+    const subscribe = urlApi.current?.subscribe;
+    if (!subscribe) return undefined;
+    // 浏览器后退/前进：只还原三个入口态，report 需要 runId 才能重建，交给宿主处理
+    return subscribe(next => {
+      if (next === 'home') closeFlow();
+      else if (next === 'sample') showSample();
+    });
+  }, [urlState]);
+
   async function begin() {
     // A pending start has no QR to reissue. Guard rapid double-clicks without
     // relying on React's next render to disable buttons.
@@ -257,8 +316,21 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, i
       if (data.seq && data.seq <= run.lastSeq) return;
       if (data.seq) run.lastSeq = data.seq;
       update(run, s => ({ ...s, events: [...s.events, projected] }));
+      /*
+       * 遮罩是单向的：一旦离开扫码前阶段就永不再揭开（同一次 run 内）。
+       * 白名单判定 + 单向锁定，避免后端多推一个阶段名时把码又露出来。
+       */
       if (type === 'stage') update(run, s => ({ ...s, status: data.label, masked: s.masked || !PRESCAN_STAGES.has(data.label) }));
-      else if (type === 'qr') update(run, s => ({ ...s, qr: { dataUrl: data.dataUrl, expiresAt: data.ttlMs ? Date.now() + data.ttlMs : null }, masked: false, status: '等待扫码' }));
+      else if (type === 'qr') update(run, s => {
+        /*
+         * 新二维码只在「还没扫码」时揭开遮罩。
+         * 已经扫码（masked 已置位）之后又来一张码，多半是失败重试——
+         * 这时不该把旧码重新露出来让人再扫一次，状态文案会说明发生了什么。
+         */
+        const revealed = s.masked && s.qr;
+        return { ...s, qr: { dataUrl: data.dataUrl, expiresAt: data.ttlMs ? Date.now() + data.ttlMs : null },
+                 masked: revealed ? s.masked : false, status: revealed ? s.status : '等待扫码' };
+      });
       else if (type === 'account') update(run, s => ({ ...s, masked: true, status: '已登录并查到角色' }));
       else if (type === 'error') fail(data.message);
       else if (type === 'cancelled') {
