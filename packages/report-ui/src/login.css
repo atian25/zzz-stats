@@ -302,23 +302,30 @@
  * 刻意**不给文案单独加边框**——早先头像、气泡、按钮各是一个带边框的块，
  * 看起来像三个组件拼起来。现在共用一条略浅于页面的底，读作「一位代理人递来的邀请」。
  */
+/*
+ * 方框本身与页面内容同宽（和下方 demo 区对齐），
+ * 收窄的是里面的 inner —— 只让头像/文案/CTA 聚在中间，
+ * 不能把方框也一起缩了。
+ */
 .zzz-login-invite {
   display: flex;
   align-items: center;
   justify-content: center;
-  /*
-   * 内容收窄 + 居中：整条卡片满宽，但里面的头像/文案/CTA 聚在中间，
-   * 免得文案与按钮之间空出一大片（按钮看着像孤零零挂在右边）。
-   */
-  gap: 26px;
   width: 100%;
-  max-width: 860px;
-  margin-inline: auto;
   padding: 22px 26px;
   border-radius: 14px;
   background: rgba(255, 255, 255, .035);
   text-align: left;
   box-sizing: border-box;
+}
+
+.zzz-login-invite-inner {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  width: 100%;
+  max-width: 812px;
+  margin-inline: auto;
 }
 
 .zzz-login-invite-agent {

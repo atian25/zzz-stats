@@ -144,6 +144,8 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
         <p className="zzz-login-eyebrow">ZENLESS ZONE ZERO</p>
         <h1>绳匠专属调频档案</h1>
         <div className="zzz-login-invite" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+          {/* 内层收窄：方框本身与下方内容同宽，只有里面三块聚在中间 */}
+          <div className="zzz-login-invite-inner">
           {/*
            * key 挂在**容器**上，不是 img 上：key 只在自己那一层被比较，
            * 挂在子元素上时父 div 被复用，动画根本不会重播（切换看着是硬跳）。
@@ -163,6 +165,7 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
               <svg className="zzz-login-scan-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M2.4 5.6V3.6a1.2 1.2 0 0 1 1.2-1.2h2M10.4 2.4h2a1.2 1.2 0 0 1 1.2 1.2v2M13.6 10.4v2a1.2 1.2 0 0 1-1.2 1.2h-2M5.6 13.6h-2a1.2 1.2 0 0 1-1.2-1.2v-2"/><rect x="6.1" y="6.1" width="3.8" height="3.8" rx=".9"/></svg>
               开启我的调频档案
             </button>
+          </div>
           </div>
         </div>
         {/*
