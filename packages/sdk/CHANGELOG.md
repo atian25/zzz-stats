@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/atian25/zzz-stats/compare/zzz-stats-sdk-v0.1.2...zzz-stats-sdk-v0.1.3) (2026-12-04)
+
+
+### 新增
+
+* **report:** 新增 React 报表与扫码全流程 SDK ([17d5ab2](https://github.com/atian25/zzz-stats/commit/17d5ab2f71cbb9f24accf4c13e91d41728cea14f))
+
 ## [0.1.2](https://github.com/atian25/zzz-stats/compare/zzz-stats-sdk-v0.1.1...zzz-stats-sdk-v0.1.2) (2026-11-26)
 
 
