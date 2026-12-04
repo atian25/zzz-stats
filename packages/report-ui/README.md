@@ -31,6 +31,8 @@ function App() { return <ZzzStatsApp adapter={adapter} />; }
 
 完成后「重新采集」是低频操作，作为 `ZzzReport` 的 `actions` 插槽渲染在标题行右端（幽灵小按钮），不单独占一行；宿主也可以传自己的按钮。
 
+入口是**宣传页**：左侧「法厄同大人，久等啦！」+ 主 CTA「开启我的调频档案」，右侧代理人立绘位（当前是带 `AGENT STANDBY` 轮廓的占位框，换成透明立绘时只替换 `.zzz-login-portrait` 的内容，布局不用动），下方「那些与你相遇的瞬间」接现有报表截图。
+
 入口页自带一张报表缩略图（`assets/intro/sample.jpg`，来自 `docs/preview.png` 的顶部，脱敏基线），由 `buildLoginPage()` 以 data URL 内嵌，`introImage: false` 可关掉。图里的账号是仓库自带的合成测试数据，不是真实账号。
 
 入口可选传 `sampleReport`（一份已算好的 report）：「开始扫码」旁边会多一个「看示例报表」，点了直接渲染它，**不登录、不调 adapter、不发起任何采集请求**，右上角换成「返回扫码」。不传就只有扫码入口。`buildLoginPage({ sampleReport })` 会把示例内嵌进页面，服务端据此让新访客先看效果。

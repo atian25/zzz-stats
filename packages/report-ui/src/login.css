@@ -14,21 +14,11 @@
 .zzz-login [hidden] { display: none !important; }
 .zzz-login-app { background: var(--zzz-login-bg); min-height: 100%; }
 .zzz-login-panel, .zzz-login-progress { width: min(100%, 760px); margin-inline: auto; padding: 24px; }
-.zzz-login-panel { padding-top: 40px; }
-.zzz-login-intro h1 { font-size: clamp(25px, 4vw, 38px); line-height: 1.3; margin: 8px 0 16px; letter-spacing: -.02em; }
-.zzz-login-intro > p { margin: 12px 0; }
-.zzz-login-lead { font-size: 18px; color: var(--zzz-login-ink); max-width: 52ch; }
-.zzz-login-eyebrow { color: var(--zzz-login-accent); font-size: 12px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; }
 /*
- * 入口示意图：先让人看见「报表长什么样」，再决定要不要扫码。
- * 图是仓库自带的脱敏基线截图，随包发布、base64 内嵌，不依赖网络。
+ * Landing 是活动专题页的骨架，需要比工具页宽得多：
+ * 左侧文案 + 右侧立绘要能并排，档案预览也要铺得开。
  */
-.zzz-login-preview { display: flex; flex-direction: column; gap: 0; margin: 28px 0 0; border: 1px solid var(--zzz-login-edge); border-radius: 12px; background: var(--zzz-login-panel); overflow: hidden; }
-.zzz-login-preview-img { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--zzz-login-edge); background: #1b1b20; }
-.zzz-login-preview figcaption { display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; }
-.zzz-login-preview strong { font-size: 19px; }
-.zzz-login-preview span { color: var(--zzz-login-dim); }
-.zzz-login-preview:last-child { margin-bottom: 0; }
+.zzz-login-panel:has(.zzz-login-intro) { width: min(100%, 1180px); padding: 40px 24px 72px; }
 .zzz-login-button { appearance: none; border: 1px solid var(--zzz-login-edge); border-radius: 8px; background: var(--zzz-login-panel); color: var(--zzz-login-ink); font: inherit; font-size: 14px; font-weight: 600; padding: 10px 18px; cursor: pointer; min-height: 44px; }
 .zzz-login-button:hover:not(:disabled) { border-color: var(--zzz-login-accent); }
 .zzz-login-button:focus-visible { outline: 2px solid var(--zzz-login-accent); outline-offset: 4px; }
@@ -74,10 +64,300 @@
  */
 .zzz-login-custom-actions { display: flex; justify-content: flex-end; padding: 4px 0 0; }
 @keyframes zzz-login-spin { to { transform: rotate(360deg); } }
+
+/* ============================================================
+   Landing：绝区零活动专题页风格
+   ------------------------------------------------------------
+   目标是「代理人在等你」，不是「工具在介绍功能」。
+   所以：大幅留白 + 粗体大字 + 街头感的斜切与描边，
+   不用传统 SaaS 那种整齐圆角卡片堆叠。
+   ============================================================ */
+
+.zzz-login-intro {
+  position: relative;
+  /*
+   * 背景纹理：细网点 + 右上角一团柔光。
+   * 早先试过一条硬边斜带，它在宽屏上像一块贴上去的色板、窄屏上又正好劈开按钮，
+   * 所以改成径向渐隐——只暗示光源方向，不构成任何实体形状。
+   */
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(245, 192, 74, .09) 1px, transparent 0),
+    /* 光晕用极低的黄，且半径大于容器：边缘落在可视区外，不会露出矩形轮廓 */
+    radial-gradient(closest-side circle at 82% 8%, rgba(245, 192, 74, .055), rgba(245, 192, 74, 0) 100%);
+  background-size: 22px 22px, 160% 120%;
+  background-repeat: repeat, no-repeat;
+  background-position: 0 0, 100% 0;
+}
+
+/* ---- Hero：左文案 / 右立绘 ---- */
+.zzz-login-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
+  align-items: center;
+  gap: 48px;
+  padding: 24px 0 8px;
+  min-height: min(66vh, 520px);
+}
+
+.zzz-login-hero-copy { position: relative; min-width: 0; }
+
+.zzz-login-eyebrow {
+  margin: 0 0 28px;
+  color: var(--zzz-login-accent);
+  font-family: var(--zzz-login-mono, ui-monospace, monospace);
+  font-size: 12px; font-weight: 700;
+  letter-spacing: .2em; text-transform: uppercase;
+}
+
+.zzz-login-eyebrow-sub {
+  display: block;
+  margin-top: 6px;
+  color: var(--zzz-login-dim);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: .04em;
+  text-transform: none;
+}
+
+/* 「来自新艾利都的通讯」：信号点 + 文案，替代传统小标题 */
+.zzz-login-kicker {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 0 14px;
+  color: var(--zzz-login-ink);
+  font-size: 14px; font-weight: 600;
+}
+.zzz-login-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--zzz-login-accent);
+  box-shadow: 0 0 0 3px rgba(245, 192, 74, .18);
+  animation: zzz-login-pulse 2.4s ease-in-out infinite;
+}
+
+.zzz-login-intro h1 {
+  margin: 0 0 18px;
+  font-size: clamp(34px, 5.2vw, 62px);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -.03em;
+  /* 轻微斜切，制造街头招贴感；不倾斜文字本身以免影响可读性 */
+  text-shadow: 0 2px 0 rgba(0, 0, 0, .45);
+}
+
+.zzz-login-lead {
+  margin: 0 0 18px;
+  font-size: clamp(17px, 1.6vw, 20px);
+  font-weight: 600;
+  color: var(--zzz-login-ink);
+}
+
+.zzz-login-body {
+  margin: 0 0 12px;
+  max-width: 46ch;
+  font-size: 15px;
+  line-height: 1.85;
+  color: var(--zzz-login-dim);
+}
+
+.zzz-login-intro .zzz-login-body + .zzz-login-body { margin-top: -4px; }
+
+/* ---- CTA ---- */
+.zzz-login-actions {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: 18px;
+  margin: 32px 0 0;
+}
+
+.zzz-login-button.zzz-login-primary {
+  position: relative;
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 15px 30px;
+  border: 0; border-radius: 2px;
+  background: var(--zzz-login-accent);
+  color: #14140f;
+  font-size: 16px; font-weight: 800; letter-spacing: .01em;
+  /* 右下角硬阴影 = 印刷错位感，比柔和投影更贴 ZZZ 的街头气质 */
+  box-shadow: 5px 5px 0 rgba(245, 192, 74, .22);
+  transition: transform .12s ease, box-shadow .12s ease;
+  /* 斜切左上角 */
+  clip-path: polygon(14px 0, 100% 0, 100% 100%, 0 100%, 0 14px);
+}
+.zzz-login-button.zzz-login-primary:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 7px 7px 0 rgba(245, 192, 74, .28);
+}
+.zzz-login-button.zzz-login-primary:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 2px 2px 0 rgba(245, 192, 74, .2); }
+.zzz-login-cta-arrow { font-size: 17px; transition: transform .12s ease; }
+.zzz-login-button.zzz-login-primary:hover:not(:disabled) .zzz-login-cta-arrow { transform: translateX(3px); }
+
+/* 次 CTA：低视觉权重的文字链接，不和主按钮抢 */
+.zzz-login-link {
+  appearance: none; border: 0; background: none;
+  padding: 6px 0;
+  color: var(--zzz-login-dim);
+  font: inherit; font-size: 14px;
+  cursor: pointer;
+  border-bottom: 1px dashed transparent;
+  transition: color .15s ease, border-color .15s ease;
+}
+.zzz-login-link:hover { color: var(--zzz-login-accent); border-bottom-color: var(--zzz-login-accent); }
+.zzz-login-link:focus-visible { outline: 2px solid var(--zzz-login-accent); outline-offset: 4px; }
+
+/* 主 CTA 下方的小字，保证「这按钮是扫码」这件事不被藏掉 */
+.zzz-login-hint {
+  margin: 14px 0 0;
+  color: var(--zzz-login-dim);
+  font-size: 12.5px;
+  letter-spacing: .04em;
+}
+.zzz-login-hint::before {
+  content: "";
+  display: inline-block;
+  width: 3px; height: 11px;
+  margin-right: 8px;
+  vertical-align: -1px;
+  background: var(--zzz-login-accent);
+}
+
+/* ---- 右侧立绘占位 ---- */
+.zzz-login-hero-art {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center;
+  min-width: 0;
+}
+
+/*
+ * 立绘占位框：只画轮廓与角标，等真图接进来时直接替换内容即可。
+ * 刻意**不用**实心卡片背景——真立绘是透明 PNG，要让它和背景融合。
+ */
+.zzz-login-portrait {
+  position: relative;
+  width: 100%;
+  max-width: 340px;
+  aspect-ratio: 3 / 4.2;
+  display: grid; place-items: center;
+  border: 1px dashed rgba(245, 192, 74, .35);
+  background:
+    linear-gradient(180deg, rgba(245, 192, 74, .05), transparent 62%),
+    repeating-linear-gradient(135deg, rgba(255,255,255,.028) 0 2px, transparent 2px 9px);
+}
+.zzz-login-portrait-frame {
+  position: absolute; inset: 10px;
+  border: 1px solid rgba(255, 255, 255, .07);
+  pointer-events: none;
+}
+.zzz-login-portrait-label {
+  color: rgba(245, 192, 74, .5);
+  font-family: var(--zzz-login-mono, ui-monospace, monospace);
+  font-size: 12px; line-height: 1.7;
+  letter-spacing: .32em; text-align: center;
+}
+
+/* 通讯气泡：贴在立绘左下，像代理人正在说话 */
+.zzz-login-bubble {
+  position: relative;
+  margin: 18px 0 0;
+  max-width: 300px;
+  padding: 11px 16px;
+  border: 1px solid var(--zzz-login-edge);
+  border-left: 2px solid var(--zzz-login-accent);
+  background: rgba(29, 29, 35, .9);
+  color: var(--zzz-login-ink);
+  font-size: 13.5px; line-height: 1.6;
+  text-align: center;
+}
+
+/* ---- 档案预览区 ---- */
+.zzz-login-archive {
+  position: relative;
+  margin-top: 56px;
+  padding: 26px 26px 0;
+  border: 1px solid var(--zzz-login-edge);
+  background: linear-gradient(180deg, rgba(29, 29, 35, .92), rgba(22, 22, 26, .92));
+}
+
+.zzz-login-archive-head {
+  display: flex; align-items: flex-end; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--zzz-login-edge);
+  margin-bottom: 20px;
+}
+
+.zzz-login-archive-tag {
+  margin: 0 0 6px;
+  color: var(--zzz-login-accent);
+  font-family: var(--zzz-login-mono, ui-monospace, monospace);
+  font-size: 11px; font-weight: 700;
+  letter-spacing: .18em;
+}
+
+.zzz-login-archive h2 {
+  margin: 0;
+  font-size: clamp(21px, 2.4vw, 28px);
+  font-weight: 800;
+  letter-spacing: -.01em;
+}
+
+.zzz-login-archive-note {
+  color: var(--zzz-login-dim);
+  font-size: 12px;
+  letter-spacing: .08em;
+}
+
+.zzz-login-archive-img {
+  display: block;
+  width: 100%; height: auto;
+  margin-bottom: 18px;
+  border: 1px solid rgba(255, 255, 255, .05);
+}
+
+.zzz-login-archive-foot {
+  margin: 0; padding: 16px 0 20px;
+  border-top: 1px solid var(--zzz-login-edge);
+  color: var(--zzz-login-dim);
+  font-size: 12.5px;
+  text-align: center;
+  letter-spacing: .04em;
+}
+
+@keyframes zzz-login-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(245, 192, 74, .18); }
+  50% { box-shadow: 0 0 0 6px rgba(245, 192, 74, .06); }
+}
+
+/* ---- 响应式 ---- */
+@media (max-width: 900px) {
+  /*
+   * 单列时立绘放到文案**下面**：先读到「法厄同大人，久等啦」，
+   * 再看到人物，最后才是档案。这样立绘不会挡住 CTA。
+   */
+  .zzz-login-hero { grid-template-columns: minmax(0, 1fr); gap: 32px; min-height: 0; padding-top: 8px; }
+  .zzz-login-hero-art { order: 2; }
+  .zzz-login-portrait { max-width: 260px; aspect-ratio: 3 / 3.6; }
+  .zzz-login-archive { margin-top: 40px; padding: 20px 16px 0; }
+}
+
+@media (max-width: 560px) {
+  .zzz-login-panel:has(.zzz-login-intro) { padding: 24px 16px 48px; }
+  .zzz-login-eyebrow { margin-bottom: 20px; }
+  .zzz-login-intro h1 { font-size: clamp(30px, 9vw, 40px); }
+  .zzz-login-intro .zzz-login-br { display: none; }
+  .zzz-login-actions { gap: 14px; margin-top: 26px; }
+  .zzz-login-actions { flex-direction: column; align-items: stretch; gap: 10px; }
+  .zzz-login-button.zzz-login-primary { width: 100%; justify-content: center; }
+  .zzz-login-link { width: 100%; text-align: center; padding: 10px 0; }
+  .zzz-login-portrait { max-width: 220px; aspect-ratio: 3 / 3.2; }
+  .zzz-login-bubble { font-size: 12.5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zzz-login-dot { animation: none; }
+  .zzz-login-button.zzz-login-primary { transition: none; }
+}
 @media (max-width: 480px) {
   .zzz-login-panel, .zzz-login-progress { padding-inline: 16px; }
   .zzz-login-panel { padding-top: 24px; }
-  .zzz-login-preview figcaption { padding: 14px 16px; }
   .zzz-login-heading h2 { font-size: 18px; }
 }
 @media (prefers-reduced-motion: reduce) {
