@@ -412,18 +412,19 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, i
       }
     };
     /*
-     * 续上刚才关掉的那次扫码：剩余时间还够就直接重订阅原 run。
-     * SSE 会重放 qr/stage 事件，二维码与进度原样回来，不必再申请一张新码。
+     * 续上刚才关掉的那次扫码：直接重订阅原 run，SSE 会重放 qr/stage 事件，
+     * 二维码与进度原样回来，不必再申请一张新码。
      *
-     * 判据很简单：**剩余不足 2/3 就换新的**。不追求把最后几秒也榨干——
-     * 快过期的码让用户扫，换来的是「扫了没反应」和一次重来。
+     * 判据只有一条：**已经过去三分之二就换新的**。
+     * 剩最后三分之一还让用户扫，多半是扫了没反应、再重来一次；
+     * 不纠结最后几秒的利用率。
      */
     const kept = resume.current;
     resume.current = null;
-    const keepFresh = kept && kept.qr && kept.qr.expiresAt && kept.qr.ttlMs
-      ? kept.qr.expiresAt - Date.now() > kept.qr.ttlMs * 2 / 3
-      : Boolean(kept);
-    if (kept && keepFresh) {
+    const elapsedRatio = kept?.qr?.expiresAt && kept?.qr?.ttlMs
+      ? (Date.now() - (kept.qr.expiresAt - kept.qr.ttlMs)) / kept.qr.ttlMs
+      : 0;
+    if (kept && elapsedRatio < 2 / 3) {
       run.runId = kept.runId;
       run.starting = false;
       setState({ ...initialState(), started: true, busy: !kept.masked, qr: kept.qr ?? null, masked: Boolean(kept.masked),
