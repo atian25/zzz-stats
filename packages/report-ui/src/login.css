@@ -148,12 +148,25 @@
  * 若让弹窗随内容收缩，扫码成功那一刻整块会往下跳，正在看图的眼睛会晃。
  * 给主区一个下限，让扫码前后的高度基本一致。
  */
-.zzz-login-dialog-main { display: flex; flex-direction: column; gap: 12px; min-height: 356px; justify-content: flex-start; }
+/*
+ * 高度锁在「有码态」的实测值：等待态（只有 spinner）与有码态
+ * （码 + 提示 + 倒计时 + 换码按钮）内容差 121px，不锁的话第一次点开会看到弹窗长高一下。
+ * 这里不用 240px 的占位去凑，直接把主区定死，任何阶段都不跳动。
+ */
+.zzz-login-dialog-main { display: flex; flex-direction: column; gap: 12px; min-height: 477px; justify-content: flex-start; }
 
-/* 还没拿到二维码时给一个等待态，而不是一片空白 */
+/*
+ * 等待态：**占住二维码那块 240×240 的位置**。
+ * 只放一行 spinner 时高度比有码态少 120px，二维码一到整个弹窗会「长高」一下。
+ * 这里用和二维码容器一致的尺寸兜底，两态高度相同。
+ */
 .zzz-login-dialog-pending {
-  display: flex; align-items: center; gap: 12px;
-  padding: 22px 4px;
+  display: grid; place-items: center;
+  width: min(100%, 240px);
+  height: 240px;
+  margin-inline: auto;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .04);
   color: var(--zzz-login-dim); font-size: 14px;
 }
 .zzz-login-dialog-pending p { margin: 0; }
