@@ -4,12 +4,28 @@ import './login.css';
 
 const PRESCAN_STAGES = new Set(['申请二维码', '二维码已生成，等待扫码']);
 const EVENT_TYPES = new Set(['stage', 'log', 'qr', 'account', 'done', 'error', 'cancelled']);
-const MASK_TEXT = {
-  '复用本次会话的登录态': '正在用本次会话的登录态取数…',
-  '已登录并查到角色': '已扫码，正在取数…',
-  '开始取数': '已扫码，正在取数…',
-  '采集完成': '采集完成，正在生成报表…',
+/*
+ * 把**后端真实阶段名**翻译成绳网通讯的说法。
+ * 只做映射、不造进度：表里没有的阶段原样显示，不会出现业务里不存在的假步骤。
+ */
+const STAGE_TEXT = {
+  '申请二维码': '正在建立通讯…',
+  '二维码已生成，等待扫码': '等待绳匠接入…',
+  '已扫码，等待确认': '已收到你的信号，请确认授权',
+  '复用本次会话的登录态': '正在整理我们的相遇记录…',
+  '已登录并查到角色': '正在整理我们的相遇记录…',
+  '开始取数': '正在整理我们的相遇记录…',
+  '采集完成': '久等啦，你的调频档案已就绪！',
+  '构建报表': '久等啦，你的调频档案已就绪！',
+  '完成': '久等啦，你的调频档案已就绪！',
+  '登录态已过期，重新扫码': '信号中断了，再试一次吧',
+  '已取消': '通讯已断开',
+  '失败': '通讯遇到了一点麻烦，请重试',
 };
+const stageText = label => STAGE_TEXT[label] ?? label;
+const EXPIRED_TEXT = '信号中断了，再试一次吧';
+/** 倒计时用 mm:ss，比「剩余 118 秒」更像信号有效期。 */
+const fmtClock = seconds => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 
 // Adapters must not expose credentials. Fail closed if an error/log nevertheless
 // contains one; never stringify arbitrary Error objects or event payloads.
@@ -43,7 +59,7 @@ function projectEvent(event) {
 }
 
 /** Presentational only: callbacks, QR and countdown are supplied by the host. */
-export function LoginPanel({ qr = null, countdown = null, masked = false, status = '等待扫码', busy = false, error = '', started = false, introImage = null, sampleReport = null, events = [], connection = '', onStart, onReissue, onRestart, onClose, onSample }) {
+export function LoginPanel({ qr = null, countdown = null, masked = false, status = '等待扫码', busy = false, error = '', started = false, introImage = null, agentImage = null, sampleReport = null, events = [], connection = '', account = null, onStart, onReissue, onRestart, onClose, onSample }) {
   const label = safeText(status, '正在处理…');
   const message = safeText(error, error ? '操作失败，请重新开始' : '');
   const source = typeof qr?.dataUrl === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(qr.dataUrl) ? qr.dataUrl : null;
@@ -58,7 +74,8 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
           <p className="zzz-login-eyebrow">ZENLESS ZONE ZERO<span className="zzz-login-eyebrow-sep">/</span><span className="zzz-login-eyebrow-sub">绳匠专属调频档案</span></p>
           <h1>法厄同大人，久等啦！</h1>
           <p className="zzz-login-lead">还记得我们相遇时的那次调频吗？</p>
-          <p className="zzz-login-body">无论是十连双金的惊喜，还是大保底的漫长等待，能与你相遇，就是最好的运气。</p>
+          <p className="zzz-login-body">无论是十连双金的惊喜，还是大保底的漫长等待，</p>
+          <p className="zzz-login-body zzz-login-highlight">能与你相遇，就是最好的运气。</p>
           <div className="zzz-login-actions">
             <button className="zzz-login-button zzz-login-primary" data-testid="start-scan" type="button" onClick={onStart} disabled={busy || !onStart}>
               <svg className="zzz-login-scan-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M2 5.5V3.2A1.2 1.2 0 0 1 3.2 2h2.3M10.5 2h2.3A1.2 1.2 0 0 1 14 3.2v2.3M14 10.5v2.3a1.2 1.2 0 0 1-1.2 1.2h-2.3M5.5 14H3.2A1.2 1.2 0 0 1 2 12.8v-2.3"/><path d="M2 8h12"/></svg>
@@ -68,14 +85,16 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
           </div>
         </div>
         {/*
-         * 立绘位：真图未接入，用同尺寸的圆角占位卡占住版面。
-         * 换真图时只替换内部内容（或直接给 .zzz-login-portrait 加 background-image）。
+         * 代理人：官方头像（薇薇安）+ 对话气泡。
+         * 仓库里只有 152×186 方形头像，没有透明立绘，所以不做「半身立绘」那种构图，
+         * 改成圆形头像 + 气泡——不冒充立绘，也不引入画风不符的图。
          */}
         <div className="zzz-login-hero-art">
-          <div className="zzz-login-portrait" aria-hidden="true">
-            <span className="zzz-login-portrait-label">AGENT<br/>STANDBY</span>
+          {agentImage && <img className="zzz-login-agent" src={agentImage} alt="代理人薇薇安" width="192" height="192" decoding="async"/>}
+          <div className="zzz-login-bubble">
+            <span className="zzz-login-bubble-name">薇薇安</span>
+            <p>下一次，也请多关照！</p>
           </div>
-          <p className="zzz-login-bubble">「下一次，也请多关照！」</p>
         </div>
       </div>
       <section className="zzz-login-archive">
@@ -101,11 +120,14 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
         <div className="zzz-login-dialog-body">
           <header className="zzz-login-heading">
             <div className="zzz-login-heading-text">
-              <p className="zzz-login-dialog-tag">SIGNAL LINK</p>
-              <h2 role="status" aria-live="polite">{label}</h2>
+              <p className="zzz-login-dialog-tag">SIGNAL LINK<span className="zzz-login-dialog-tag-cn">/ 绳网通讯</span></p>
+              <h2>法厄同大人，请建立通讯！</h2>
             </div>
+            {/*
+             * 只留下方的「重新建立通讯」作为刷新入口——头部再放一个「重新开始」
+             * 语义重复，用户分不清该点哪个。这里保留纯粹的关闭。
+             */}
             <div className="zzz-login-dialog-tools">
-              <button className="zzz-login-button zzz-login-ghost" type="button" onClick={onRestart} disabled={!onRestart}>重新开始</button>
               <button className="zzz-login-dialog-close" type="button" onClick={onClose} disabled={!onClose} aria-label="关闭">×</button>
             </div>
           </header>
@@ -115,22 +137,35 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
                 <img className="zzz-login-qr" src={source} alt={masked ? '已停止使用的登录二维码' : '米游社登录二维码'} width="320" height="320"/>
                 {masked && <div className="zzz-login-mask" role="status" aria-live="polite">
                   {busy && <span className="zzz-login-spinner" aria-hidden="true"/>}
-                  <p>{MASK_TEXT[label] || label}</p>
+                  <p>{stageText(label)}</p>
                 </div>}
               </div>
-              {!masked && <>
-                {Number.isFinite(countdown) && <p className={`zzz-login-countdown${countdown <= 0 ? ' zzz-login-expired' : ''}`} data-testid="qr-countdown">
-                  {countdown > 0 ? `二维码有效期剩余 ${Math.ceil(countdown)} 秒` : '二维码可能已失效，请换一张'}
+              {/* 失败时即使二维码已遮住，也要给一个重试入口，否则用户只能关窗重来 */}
+              {(!masked || message) && <>
+                {!masked && <p className="zzz-login-scan-hint">请使用米游社 App 扫码授权，同步你的调频记录</p>}
+                {!masked && Number.isFinite(countdown) && <p className={`zzz-login-countdown${countdown <= 0 ? ' zzz-login-expired' : ''}`} data-testid="qr-countdown">
+                  {countdown > 0 ? `信号有效期 · ${fmtClock(Math.ceil(countdown))}` : EXPIRED_TEXT}
                 </p>}
-                <button className="zzz-login-button zzz-login-ghost" type="button" onClick={onReissue} disabled={!onReissue}>换一张二维码</button>
-    </>}
+                <button className="zzz-login-button zzz-login-ghost" type="button" onClick={onReissue} disabled={!onReissue}>重新建立通讯</button>
+              </>}
             </div> : <div className="zzz-login-dialog-pending">
               <span className="zzz-login-spinner" aria-hidden="true"/>
-              <p>{label}</p>
+              <p>{stageText(label)}</p>
             </div>}
-            {events.length > 0 && <div className="zzz-login-dialog-log">
-              <CollectionStatus events={events} connection={connection}/>
-            </div>}
+            {/*
+             * 只给一行「当前在做什么」+ 一条轻量信号条。
+             * 技术日志（哪个接口、耗时多少）属于开发调试信息，不面向普通用户。
+             */}
+            <div className="zzz-login-signal" data-testid="signal-status" aria-live="polite">
+              <span className={`zzz-login-wave${busy ? ' zzz-login-wave-on' : ''}`} aria-hidden="true"><i/><i/><i/></span>
+              {/*
+               * 登录成功后把账号显示出来：用户要知道「读到的是谁的数据」。
+               * 只显示昵称与 UID，凭据类字段一律不展示。
+               */}
+              <p>{account ? `${account.nickname || '已登录'}${account.uid ? ` · UID ${account.uid}` : ''}` : (masked ? stageText(label) : '等待绳匠接入…')}</p>
+            </div>
+            {connection === 'reconnecting' && <p className="zzz-login-connection" role="status">信号不稳定，正在重连…</p>}
+            <p className="zzz-login-dialog-foot">别着急，我们一直都在。</p>
           </div>
         </div>
       </div>
@@ -179,7 +214,7 @@ export function CollectionStatus({ events = [], connection = '', limit = 4 }) {
   </section>;
 }
 
-const initialState = () => ({ started: false, status: '等待扫码', busy: false, error: '', qr: null, masked: false, events: [], connection: '', report: null, runId: null, sample: false });
+const initialState = () => ({ started: false, status: '等待扫码', busy: false, error: '', qr: null, masked: false, events: [], connection: '', report: null, runId: null, sample: false, account: null });
 function closeSubscription(run) {
   run.stopRequested = true;
   const unsubscribe = run.unsubscribe;
@@ -204,7 +239,7 @@ function closeSubscription(run) {
  * lets the host mirror the view into the URL so refresh/back work. The component
  * never touches history itself — that stays the host's decision.
  */
-export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, introImage, urlState }) {
+export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, introImage, agentImage, urlState }) {
   const [state, setState] = useState(initialState);
   const [previousAdapter, setPreviousAdapter] = useState(() => adapter);
   if (previousAdapter !== adapter) {
@@ -331,7 +366,7 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, i
         return { ...s, qr: { dataUrl: data.dataUrl, expiresAt: data.ttlMs ? Date.now() + data.ttlMs : null },
                  masked: revealed ? s.masked : false, status: revealed ? s.status : '等待扫码' };
       });
-      else if (type === 'account') update(run, s => ({ ...s, masked: true, status: '已登录并查到角色' }));
+      else if (type === 'account') update(run, s => ({ ...s, masked: true, status: '已登录并查到角色', account: { nickname: safeText(data.nickname), uid: safeText(data.uid) } }));
       else if (type === 'error') fail(data.message);
       else if (type === 'cancelled') {
         run.finished = true;
@@ -391,6 +426,6 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, i
       : <ZzzReport key={state.sample ? 'sample' : state.runId} report={state.report} actions={actionButton}/>}
   </div>;
   return <div className="zzz-login zzz-login-app" data-testid="zzz-stats-app">
-    <LoginPanel {...{ qr: state.qr, countdown, masked: state.masked, status: state.status, busy: state.busy, error: state.error, started: state.started, events: state.events, connection: state.connection }} onStart={begin} onReissue={active.current?.starting ? undefined : begin} onRestart={active.current?.starting ? undefined : begin} onClose={closeFlow} onSample={sampleReport ? showSample : undefined} introImage={introImage} sampleReport={sampleReport}/>
+    <LoginPanel {...{ qr: state.qr, countdown, masked: state.masked, status: state.status, busy: state.busy, error: state.error, started: state.started, events: state.events, connection: state.connection, account: state.account }} onStart={begin} onReissue={active.current?.starting ? undefined : begin} onRestart={active.current?.starting ? undefined : begin} onClose={closeFlow} onSample={sampleReport ? showSample : undefined} introImage={introImage} agentImage={agentImage} sampleReport={sampleReport}/>
   </div>;
 }

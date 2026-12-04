@@ -69,11 +69,32 @@ function readIntroImage() {
 }
 
 /**
+ * 代理人头像：`assets/intro/agent-1331.png`（官方角色图裁成圆形）的 data URL。
+ * 读一次缓存——它是发布资产，不随账号变化。缺失返回 null，页面退回无头像的纯文字气泡。
+ */
+let agentImageCache;
+function readAgentImage() {
+  if (agentImageCache !== undefined) return agentImageCache;
+  try {
+    const file = fileURLToPath(new URL('../assets/intro/agent-1331.png', import.meta.url));
+    agentImageCache = `data:image/png;base64,${readFileSync(file).toString('base64')}`;
+  } catch {
+    agentImageCache = null;
+  }
+  return agentImageCache;
+}
+
+/**
  * 扫码首页。`sampleReport` 若给出，会在入口多一个「看示例报表」按钮，
  * 直接渲染这份报表（不登录、不发请求）；不给就只有扫码入口。
  * Fresh data/config/assets on each call; callers may cache versioned bundles explicitly.
  */
-export function buildLoginPage({ sampleReport = null, introImage = true } = {}) {
+/**
+ * 扫码首页。`sampleReport` 给出时入口多一个「偷看其他绳匠的档案」；
+ * `introImage` / `agentImage` 控制两张内嵌图（报表预览 / 代理人头像），
+ * 都可用 false 关掉——图缺失时页面自动退回纯文字，不会出现坏图。
+ */
+export function buildLoginPage({ sampleReport = null, introImage = true, agentImage = true } = {}) {
   const assets = buildPageAssets({ entry: 'src/login-page.jsx' });
   const sample = sampleReport ? `<script type="application/json" id="zzz-sample-report">${escapeJson({ report: sampleReport })}</script>` : '';
   /*
@@ -83,7 +104,9 @@ export function buildLoginPage({ sampleReport = null, introImage = true } = {}) 
    */
   const intro = introImage ? readIntroImage() : null;
   const introScript = intro ? `<script type="application/json" id="zzz-intro-image">${escapeJson({ src: intro })}</script>` : '';
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>绝区零 · 扫码采集</title><style>html,body{margin:0;background:#16161a}${assets.css.replace(/<\/style/gi, '<\\/style')}</style></head><body><div id="zzz-login-root"></div>${introScript}${sample}<script>${assets.javascript.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
+  const agent = agentImage ? readAgentImage() : null;
+  const agentScript = agent ? `<script type="application/json" id="zzz-agent-image">${escapeJson({ src: agent })}</script>` : '';
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>绝区零 · 扫码采集</title><style>html,body{margin:0;background:#16161a}${assets.css.replace(/<\/style/gi, '<\\/style')}</style></head><body><div id="zzz-login-root"></div>${introScript}${agentScript}${sample}<script>${assets.javascript.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
 }
 
 /**
