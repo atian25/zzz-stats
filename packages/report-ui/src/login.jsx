@@ -110,8 +110,12 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
         <p className="zzz-login-eyebrow">ZENLESS ZONE ZERO<span className="zzz-login-eyebrow-sep">/</span><span className="zzz-login-eyebrow-sub">绳匠专属调频档案</span></p>
         <h1>法厄同大人，久等啦！</h1>
         <div className="zzz-login-invite" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
-          {agents.length > 0 && <div className="zzz-login-invite-agent">
-            <img key={agent.name} className="zzz-login-agent" src={agent.icon} alt={`代理人${agent.name}`} width="96" height="96" decoding="async"/>
+          {/*
+           * key 挂在**容器**上，不是 img 上：key 只在自己那一层被比较，
+           * 挂在子元素上时父 div 被复用，动画根本不会重播（切换看着是硬跳）。
+           */}
+          {agents.length > 0 && <div className="zzz-login-invite-agent" key={agent.name}>
+            <img className="zzz-login-agent" src={agent.icon} alt={`代理人${agent.name}`} width="96" height="96" decoding="async"/>
             <span className="zzz-login-agent-name">{agent.name}</span>
           </div>}
           <div className="zzz-login-invite-copy" key={`copy-${agent.name}`} aria-live="polite">

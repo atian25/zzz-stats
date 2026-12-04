@@ -294,6 +294,8 @@
   display: flex; flex-direction: column; align-items: center;
   gap: 6px;
   flex: 0 0 auto;
+  /* 动画挂在容器上：key 也在这里，重挂才会重播 */
+  animation: zzz-login-fade .22s ease-out;
 }
 
 .zzz-login-agent {
@@ -302,7 +304,6 @@
   border: 2px solid rgba(245, 192, 74, .5);
   object-fit: cover;
   background: #1a1a20;
-  animation: zzz-login-fade .22s ease-out;
 }
 .zzz-login-agent-name {
   color: var(--zzz-login-ink);
@@ -349,7 +350,11 @@
 .zzz-login-dot-on { width: 18px; background: var(--zzz-login-accent); }
 .zzz-login-dot:focus-visible { outline: 2px solid var(--zzz-login-accent); outline-offset: 3px; }
 
-@keyframes zzz-login-fade { from { opacity: 0; } to { opacity: 1; } }
+/* 切换代理人：淡入 + 3px 上移，比纯淡入更像「换了一个人在说话」 */
+@keyframes zzz-login-fade {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
 
 
 /*
@@ -399,7 +404,7 @@
   font: inherit;
   font-size: 13.5px; font-weight: 600;
   cursor: pointer;
-  transition: color .15s ease, border-color .15s ease;
+  transition: color .15s ease, border-color .15s ease, opacity .15s ease;
 }
 .zzz-login-archive-tab:hover { color: var(--zzz-login-ink); }
 .zzz-login-archive-tab-on { color: var(--zzz-login-accent); border-bottom-color: var(--zzz-login-accent); }
@@ -435,6 +440,17 @@
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, .07);
   background: #16161a;
+  /*
+   * 切换示例时轻轻淡入 + 微上移。图有 400KB+，解码要时间，
+   * 没有这段过渡会「白一下再跳出来」，比动效本身更显眼。
+   * 只用 180ms / 4px：活动页要氛围，不要抢注意力。
+   */
+  animation: zzz-login-archive-in .18s ease-out;
+}
+
+@keyframes zzz-login-archive-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
 }
 
 @media (max-width: 860px) {
@@ -478,6 +494,16 @@
   .zzz-login-archive::before { width: 40px; }
 }
 
+/*
+ * 尊重系统的「减少动态效果」：只留颜色/透明度这类不影响前庭的过渡，
+ * 位移与循环动画全部关掉。转圈是「还在处理」的唯一信号，保留（但放慢）。
+ */
 @media (prefers-reduced-motion: reduce) {
   .zzz-login-button.zzz-login-primary { transition: none; }
+  .zzz-login-invite-agent,
+  .zzz-login-invite-copy,
+  .zzz-login-archive-img { animation: none; }
+  .zzz-login-wave-on i { animation: none; height: 9px; opacity: .8; }
+  .zzz-login-dot { transition: background .18s ease; }
+  .zzz-login-spinner { animation-duration: 1.6s; }
 }
