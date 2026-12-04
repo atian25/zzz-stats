@@ -428,17 +428,16 @@
  * 页面因此会超出一屏——这是有意的取舍：看得完整比塞进一屏重要。
  */
 /*
- * 截图：宽度吃满容器，但高度不超过视口剩余空间。
- * 用 max-height + object-fit: contain 而不是拉伸——变形比小一点更糟。
- * 360px 是 hero + 标题 + 分割线的实测占位。
+ * 截图：宽度吃满容器。
+ *
+ * **不要加 max-height + object-fit: contain** —— 那会让图片按高度缩、两侧留黑边，
+ * 看起来像「被缩成了小图」（实际踩过：1032 宽的容器里图只有 924 宽）。
+ * 一屏装不下时宁可让页面滚动，也不要缩图。
  */
 .zzz-login-archive-img {
   display: block;
   width: 100%;
   height: auto;
-  max-height: max(220px, calc(100vh - 360px));
-  object-fit: contain;
-  object-position: center top;
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, .07);
   background: #16161a;
