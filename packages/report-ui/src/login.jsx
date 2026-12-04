@@ -140,9 +140,12 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
             {source ? <div className="zzz-login-qrbox" data-testid="qr-box">
               <div className={`zzz-login-qrwrap${masked ? ' zzz-login-masked' : ''}`} data-testid="qr-wrap">
                 <img className="zzz-login-qr" src={source} alt={masked ? '已停止使用的登录二维码' : '米游社登录二维码'} width="320" height="320"/>
-                {masked && <div className="zzz-login-mask" role="status" aria-live="polite">
-                  {busy && <span className="zzz-login-spinner" aria-hidden="true"/>}
-                  <p>{stageText(label)}</p>
+                {/*
+                 * 遮罩只做「这张码已不用」的视觉失效，不再写状态文案：
+                 * 下方状态行已经说了同一句话，两处都写就是同一行字出现两遍。
+                 */}
+                {masked && <div className="zzz-login-mask" aria-hidden="true">
+                  {busy && <span className="zzz-login-spinner"/>}
                 </div>}
               </div>
               {/* 失败时即使二维码已遮住，也要给一个重试入口，否则用户只能关窗重来 */}
@@ -155,7 +158,6 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
               </>}
             </div> : <div className="zzz-login-dialog-pending">
               <span className="zzz-login-spinner" aria-hidden="true"/>
-              <p>{stageText(label)}</p>
             </div>}
             {/*
              * 只给一行「当前在做什么」+ 一条轻量信号条。
@@ -167,9 +169,14 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
                * 登录成功后把账号显示出来：用户要知道「读到的是谁的数据」。
                * 只显示昵称与 UID，凭据类字段一律不展示。
                */}
-              <p>{account ? `${account.nickname || '已登录'}${account.uid ? ` · UID ${account.uid}` : ''}` : (masked ? stageText(label) : '等待绳匠接入…')}</p>
+              <p>{account ? `${account.nickname || '已登录'}${account.uid ? ` · UID ${account.uid}` : ''}` : stageText(label)}</p>
             </div>
-            {connection === 'reconnecting' && <p className="zzz-login-connection" role="status">信号不稳定，正在重连…</p>}
+            {/*
+             * 这是**前端与本地服务**之间的 SSE 断了，通常一两秒自己恢复，
+             * 跟「你的二维码失效」「你的网络断了」都无关。
+             * 原来写「信号不稳定，正在重连」会被读成后者，这里讲清楚不影响扫码。
+             */}
+            {connection === 'reconnecting' && <p className="zzz-login-connection" role="status">通讯线路在重连，不影响你扫码</p>}
             <p className="zzz-login-dialog-foot">别着急，我们一直都在。</p>
           </div>
         </div>
