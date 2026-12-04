@@ -323,7 +323,6 @@
 .zzz-login-invite {
   display: flex;
   align-items: center;
-  justify-content: center;
   width: 100%;
   padding: 22px 26px;
   border-radius: 14px;
@@ -332,13 +331,18 @@
   box-sizing: border-box;
 }
 
+/*
+ * 内容靠左撑满，不再居中收窄。
+ *
+ * 收窄到 812 时文案只剩 ~450px，而最长的问候语（照：「绳匠，来确认一下我们的
+ * 合作成果吧。」）在 34px 下要 578px —— 会被折成两行。撑满后文案有 618px，
+ * 全部问候语都单行装得下。
+ */
 .zzz-login-invite-inner {
   display: flex;
   align-items: center;
   gap: 26px;
   width: 100%;
-  max-width: 812px;
-  margin-inline: auto;
 }
 
 .zzz-login-invite-agent {
