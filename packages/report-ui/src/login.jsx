@@ -49,24 +49,25 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
   const source = typeof qr?.dataUrl === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(qr.dataUrl) ? qr.dataUrl : null;
   return <section className="zzz-login zzz-login-panel" data-testid="login-panel">
     {!started ? <div className="zzz-login-intro">
-      <p className="zzz-login-eyebrow">绝区零 · 调频统计</p>
-      <h1>扫码，看看你的抽卡战绩</h1>
-      <p>用米游社 App 扫码，不需要输入账号密码。</p>
+      {/*
+       * 宣传页文案：主标题给正式名，副标题用绳匠语境的钩子。
+       * 不再复述「每 UP 多少抽」这类报表里一眼就能看到的数字，那是废话。
+       */}
+      <p className="zzz-login-eyebrow">ZENLESS ZONE ZERO</p>
+      <h1>绝区零 · 调频统计</h1>
+      <p className="zzz-login-lead">绳匠，你到底是欧皇还是非酋？</p>
+      <div className="zzz-login-actions">
+        <button className="zzz-login-button zzz-login-primary" data-testid="start-scan" type="button" onClick={onStart} disabled={busy || !onStart}>扫码查看我的战绩</button>
+        {onSample && <button className="zzz-login-button" type="button" onClick={onSample} data-testid="view-sample">查看示例</button>}
+      </div>
       <figure className="zzz-login-preview" aria-label="报表内容预览">
-        {/* 有图就不再说一遍图里已经写了什么；只有拿不到图时才用文字兜底。 */}
         {introImage
           ? <img className="zzz-login-preview-img" src={introImage} alt="调频报表预览：称号、每 UP 抽数与版本趋势" width="860" height="448" loading="eager" decoding="async"/>
           : <figcaption>
               <strong>欧非、保底、每 UP 成本</strong>
-              <span>六个频道汇总成一张报表，点开就能看。</span>
+              <span>汇总成一张报表，点开就能看。</span>
             </figcaption>}
       </figure>
-      <div className="zzz-login-actions">
-        <button className="zzz-login-button zzz-login-primary" type="button" onClick={onStart} disabled={busy || !onStart}>开始扫码</button>
-        {/* 先看示例再决定要不要扫码：不做登录、不发请求，纯本地演示。 */}
-        {onSample && <button className="zzz-login-button" type="button" onClick={onSample} data-testid="view-sample">看示例报表</button>}
-      </div>
-      {onSample && <p className="zzz-login-fineprint">示例是仓库自带的测试数据，不读取任何人的账号。</p>}
     </div> : <>
       <header className="zzz-login-heading"><h2 role="status" aria-live="polite">{label}</h2>
         <button className="zzz-login-button" type="button" onClick={onRestart} disabled={!onRestart}>重新开始</button>
