@@ -55,39 +55,36 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
        */}
       <div className="zzz-login-hero">
         <div className="zzz-login-hero-copy">
-          <p className="zzz-login-eyebrow">ZENLESS ZONE ZERO<span className="zzz-login-eyebrow-sub">绳匠专属调频档案</span></p>
-          <p className="zzz-login-kicker"><span className="zzz-login-dot" aria-hidden="true"/>来自新艾利都的通讯</p>
-          <h1>法厄同大人，<br/>久等啦！</h1>
+          <p className="zzz-login-eyebrow">ZENLESS ZONE ZERO<span className="zzz-login-eyebrow-sep">/</span><span className="zzz-login-eyebrow-sub">绳匠专属调频档案</span></p>
+          <h1>法厄同大人，久等啦！</h1>
           <p className="zzz-login-lead">还记得我们相遇时的那次调频吗？</p>
-          <p className="zzz-login-body">无论是十连双金的惊喜，还是大保底的漫长等待，<br className="zzz-login-br"/>能与你相遇，就是最好的运气。</p>
+          <p className="zzz-login-body">无论是十连双金的惊喜，还是大保底的漫长等待，能与你相遇，就是最好的运气。</p>
           <div className="zzz-login-actions">
-            <button className="zzz-login-button zzz-login-primary" data-testid="start-scan" type="button" onClick={onStart} disabled={busy || !onStart}>开启我的调频档案<span className="zzz-login-cta-arrow" aria-hidden="true">→</span></button>
-            {onSample && <button className="zzz-login-link" type="button" onClick={onSample} data-testid="view-sample">偷看其他绳匠的档案<span aria-hidden="true">↗</span></button>}
+            <button className="zzz-login-button zzz-login-primary" data-testid="start-scan" type="button" onClick={onStart} disabled={busy || !onStart}>
+              <svg className="zzz-login-scan-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M2 5.5V3.2A1.2 1.2 0 0 1 3.2 2h2.3M10.5 2h2.3A1.2 1.2 0 0 1 14 3.2v2.3M14 10.5v2.3a1.2 1.2 0 0 1-1.2 1.2h-2.3M5.5 14H3.2A1.2 1.2 0 0 1 2 12.8v-2.3"/><path d="M2 8h12"/></svg>
+              开启我的调频档案
+            </button>
+            {onSample && <button className="zzz-login-button zzz-login-secondary" type="button" onClick={onSample} data-testid="view-sample">偷看其他绳匠的档案</button>}
           </div>
           <p className="zzz-login-hint">扫码同步调频记录</p>
         </div>
         {/*
-         * 立绘占位：真实透明立绘还没接进来，先用轮廓占住版面。
-         * 换成真图时只替换 .zzz-login-portrait 的内容，布局不用动。
+         * 立绘位：真图未接入，用同尺寸的圆角占位卡占住版面。
+         * 换真图时只替换内部内容（或直接给 .zzz-login-portrait 加 background-image）。
          */}
         <div className="zzz-login-hero-art">
           <div className="zzz-login-portrait" aria-hidden="true">
-            <span className="zzz-login-portrait-frame"/>
             <span className="zzz-login-portrait-label">AGENT<br/>STANDBY</span>
           </div>
-          <p className="zzz-login-bubble">「绳匠，下一次也一起行动吧！」</p>
+          <p className="zzz-login-bubble">「下一次，也请多关照！」</p>
         </div>
       </div>
       <section className="zzz-login-archive">
         <header className="zzz-login-archive-head">
-          <div>
-            <p className="zzz-login-archive-tag">SIGNAL SEARCH ARCHIVE / 001</p>
-            <h2>那些与你相遇的瞬间</h2>
-          </div>
-          <span className="zzz-login-archive-note">档案预览</span>
+          <h2>那些与你相遇的瞬间</h2>
+          <span className="zzz-login-archive-tag">SIGNAL SEARCH ARCHIVE</span>
         </header>
         {introImage && <img className="zzz-login-archive-img" src={introImage} alt="调频档案预览：称号、每 UP 抽数与版本趋势" width="860" height="448" loading="eager" decoding="async"/>}
-        <p className="zzz-login-archive-foot">每一次调频，都是新艾利都故事的一部分。</p>
       </section>
     </div> : <>
       <header className="zzz-login-heading"><h2 role="status" aria-live="polite">{label}</h2>
