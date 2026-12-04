@@ -141,10 +141,7 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
       </div>
       <section className="zzz-login-archive">
         <header className="zzz-login-archive-head">
-          <div>
-            <h2>那些与你相遇的瞬间</h2>
-            <p className="zzz-login-archive-sub">绳匠档案 · 示例预览</p>
-          </div>
+          <h2>那些与你相遇的瞬间</h2>
           {/*
            * 两份示例：一份欧皇、一份非酋。
            * 用截图而不是渲染真实报表组件——宣传页只需要「看得出长什么样」，

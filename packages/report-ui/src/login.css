@@ -387,13 +387,7 @@
   letter-spacing: -.01em;
 }
 
-/* demo 区：标题下一行说明 + 右侧两个示例切换 */
-.zzz-login-archive-sub {
-  margin: 4px 0 0;
-  color: var(--zzz-login-dim);
-  font-size: 12.5px;
-}
-
+/* demo 区：右侧两个示例切换 */
 .zzz-login-archive-tabs { display: flex; align-items: center; gap: 18px; }
 
 .zzz-login-archive-tab {
