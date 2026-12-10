@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.3](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.2...zzz-stats-report-v0.1.3) (2026-12-10)
+
+
+### 修复
+
+* **report-ui:** 「开启专属调频档案」改成一眼能认出的按钮 ([2396dfd](https://github.com/atian25/zzz-stats/commit/2396dfd38babf122bb73ba869625695b306931ae))
+* **test:** Chrome profile 清理撞 ENOTEMPTY，给 rm 加退避重试 ([3274f4d](https://github.com/atian25/zzz-stats/commit/3274f4d413d63023d462ac10dd1a64620b02dc77))
+
 ## [0.1.2](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.1...zzz-stats-report-v0.1.2) (2026-12-10)
 
 
