@@ -21,27 +21,6 @@ import * as runs from '../src/runs.js';
 // 由 `scripts/sync-assets.mjs` 生成：图标 PNG 的 base64，构建期内联（发布包不含 node_modules）。
 import { iconBytes } from '../src/vendor/icon-bytes.js';
 
-/** 头像代理的白名单：只认米哈游家族的 https 域名（见 `/avatar` 路由）。 */
-const AVATAR_HOSTS = ['mihoyo.com', 'miyoushe.com', 'hoyoverse.com'];
-/** 头像上限 1 MB：正常 96×96 的图只有几十 KB，超了就是上游异常。 */
-const AVATAR_MAX_BYTES = 1024 * 1024;
-/** 头像按 URL 缓存在进程内存里：同一次会话会反复渲染这张卡。 */
-const avatarCache = new Map<string, { type: string; bytes: Buffer }>();
-
-/** 校验头像地址：https + 白名单域名 + 不是内网地址（SSRF 边界）。 */
-function parseAvatarUrl(raw: string): string | null {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== 'https:') return null;
-  const host = url.hostname.toLowerCase();
-  if (!AVATAR_HOSTS.some((suffix) => host === suffix || host.endsWith(`.${suffix}`))) return null;
-  return url.href;
-}
-
 function subjectOf(context: { readonly subject?: string }): string {
   if (!context.subject) throw new Error('需要先登录 TRAE 账号：抽卡记录只对本人可见。');
   return context.subject;
@@ -69,7 +48,31 @@ export default defineApp({
     if (state.status === 'failed') return '上一次同步没有成功，可以重新发起。';
     return '还没有同步过调频记录。';
   },
-  ui: { title: '绝区零调频档案' },
+  ui: {
+    title: '绝区零调频档案',
+    /*
+     * 头像必须走**精确域名的 CSP 白名单**，两边同时卡：
+     *   - 报表包的 `meAvatar` 只认 `https://<host>.(mihoyo|miyoushe|hoyoverse).com/`，
+     *     同源地址与 data: 都会被它丢掉（表现为退回昵称首字）；
+     *   - 宿主默认 `img-src` 只有 `'self' data: blob: <站点 origin>`，米游社 CDN 会变破图。
+     *
+     * **必须是精确 host，不能写 `https://*.mihoyo.com`**：通配写法会被策略引擎判成
+     * `policy_denied`，应用直接打不开（v9 事故，客户端 `renderer.log` 有记录）。
+     * 图标走同源路由（`routes`），不受这条约束。
+     */
+    meta: {
+      ui: {
+        prefersBorder: true,
+        csp: {
+          connectDomains: [],
+          resourceDomains: [
+            'https://upload-bbs.miyoushe.com',
+            'https://act-webstatic.mihoyo.com',
+          ],
+        },
+      },
+    },
+  },
   setup(runtime) {
     runs.startReaper();
     runtime.onClose(() => { void runs.dispose(); });
@@ -78,10 +81,9 @@ export default defineApp({
    * 图标同源路由：报表里的 `icons` 值是 `/icons/<dir>/<id>.png`，二进制由这里出。
    *
    * 为什么不直接让页面加载米哈游 CDN 的图标：宿主给 MCP App 页面的 CSP 只有
-   * `img-src 'self' data: blob: <站点 origin>`，CDN 会被整批拦成破图；
-   * 而想在 `ui.meta.ui.csp.resourceDomains` 里加白名单，会被客户的策略引擎判成
-   * `policy_denied`（`reason: load`），应用**直接打不开**——客户端日志实测过。
-   * 宿主默认白名单里本来就含站点 origin，所以走自己的路由最稳。
+   * `img-src 'self' data: blob: <站点 origin>`，CDN 会被整批拦成破图。
+   * 头像那条路不一样：报表包只认米哈游家族的 https 地址（同源地址会被它丢掉），
+   * 所以头像走的是 `ui.meta.ui.csp.resourceDomains` 里的**精确域名白名单**（见上面的 `ui`）。
    *
    * `/icons/...` 能落到站点 origin，是因为 runtime 给 mcp-app.html 注入了 `<base href="<origin>/">`。
    * 路径不拼文件：`dir` + 纯数字 `id` 直接查构建期内联的那张表，查不到就是 404。
@@ -93,39 +95,6 @@ export default defineApp({
       if (!Object.prototype.hasOwnProperty.call(iconBytes, key)) { res.status(404).end(); return; }
       res.set('Cache-Control', 'public, max-age=31536000, immutable');
       res.type('png').send(Buffer.from(iconBytes[key], 'base64'));
-    });
-
-    /*
-     * 绳匠头像的同源代理：`GET /avatar?u=<encodeURIComponent(原始地址)>`。
-     *
-     * 为什么要代理：报表包里的 `meAvatar` 只认 `^https?://`（不认 data:），而米游社头像在
-     * `upload-bbs.miyoushe.com`，正好被同一个 CSP 拦成破图（截图里那颗裂图）。
-     * 代理到自己域名后就是 `'self'`/站点 origin，天然在白名单里。
-     *
-     * 这是**取出站图片的入口**，必须按 SSRF 处理：只放行米哈游家族的 https 域名，
-     * 只接受图片响应、限制体积、超时就放弃；失败一律 404（页面会退成昵称首字）。
-     */
-    app.get('/avatar', (req, res) => {
-      const raw = String(req.query.u ?? '');
-      const send = async () => {
-        const target = parseAvatarUrl(raw);
-        if (!target) { res.status(404).end(); return; }
-        const hit = avatarCache.get(target);
-        if (hit) { res.set('Cache-Control', 'public, max-age=86400').type(hit.type).send(hit.bytes); return; }
-        try {
-          const upstream = await fetch(target, { signal: AbortSignal.timeout(8000), redirect: 'follow' });
-          const type = String(upstream.headers.get('content-type') ?? '');
-          if (!upstream.ok || !type.startsWith('image/')) { res.status(404).end(); return; }
-          const bytes = Buffer.from(await upstream.arrayBuffer());
-          if (bytes.byteLength === 0 || bytes.byteLength > AVATAR_MAX_BYTES) { res.status(404).end(); return; }
-          if (avatarCache.size > 64) avatarCache.clear();
-          avatarCache.set(target, { type, bytes });
-          res.set('Cache-Control', 'public, max-age=86400').type(type).send(bytes);
-        } catch {
-          res.status(404).end();
-        }
-      };
-      void send();
     });
   },
   tools: {

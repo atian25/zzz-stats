@@ -346,6 +346,16 @@ export function createRunService({
 
       let result;
       let session;
+      /**
+       * 头像在**登录成功那一刻**就有了，而正式的 `account` 事件要等 `collect()` 跑完
+       * （6 个频道，通常几十秒）。卡片上的绳匠头像没必要等这么久，先发一条只带头像的
+       * `account` 事件把脸显示出来；采集结束后那条会带着昵称与 UID 覆盖它。
+       *
+       * 只发头像、不发昵称：昵称来自采集结果，这里编不出来。渲染层对空昵称会退回「绳匠」。
+       */
+      const announceAvatar = (active) => {
+        if (active?.avatar) emit(run, 'account', { uid: null, nickname: null, avatar: active.avatar });
+      };
       try {
         if (reusable) {
           /*
@@ -356,12 +366,14 @@ export function createRunService({
           stage('复用本次会话的登录态', 'ok');
           log('复用本次浏览器会话的登录态，跳过扫码');
           stage('已登录并查到角色', 'ok');
+          announceAvatar(session);
           result = await sdk.collect({ ...collectOpts, session });
         } else {
           session = await loginWithQr();
           stage('已登录并查到角色', 'ok');
           // 登录成功立刻留档：扫码这一步已经付过代价了，别让它白费
           keepSession(run.sessionId, session);
+          announceAvatar(session);
           result = await sdk.collect({ ...collectOpts, session });
         }
       } catch (e) {
@@ -383,6 +395,7 @@ export function createRunService({
         session = await loginWithQr();
         stage('已登录并查到角色', 'ok');
         keepSession(run.sessionId, session);
+        announceAvatar(session);
         result = await sdk.collect({ ...collectOpts, session });
       }
 

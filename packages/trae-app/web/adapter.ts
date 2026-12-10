@@ -28,28 +28,6 @@ const RUN_HASH = /(?:^|[#&])run=([A-Za-z0-9_-]{1,64})/;
 /** 本次页面是否已经探活过地址栏锚点（见 `start()`）。 */
 let probedResume = false;
 
-/**
- * 把 `account` 事件里的头像改成本站点的同源代理地址。
- *
- * 两个硬约束叠在一起：
- *   1. 报表包的 `meAvatar` 只认 `^https?://`（截图里那颗裂图就是它拿到了 URL 却加载不了）；
- *   2. 宿主给 MCP App 页面的 CSP 只有 `'self' data: blob: <站点 origin>`，
- *      米游社的 `upload-bbs.miyoushe.com` 不在白名单里，加载必失败。
- * 服务端的 `/avatar?u=` 负责真正去取图（带域名白名单与体积上限），这里只把地址搬到自己域名下。
- * 绝对地址用 `document.baseURI` 拼：页面跑在 `trae-mcp-app://` 沙箱里，
- * 只有 `<base href="<origin>/">` 指向站点。
- */
-function sameOriginAvatar(data: Record<string, unknown>): Record<string, unknown> {
-  const avatar = data?.avatar;
-  if (typeof avatar !== 'string' || !/^https?:\/\//.test(avatar)) return data;
-  try {
-    const proxied = new URL(`/avatar?u=${encodeURIComponent(avatar)}`, document.baseURI).href;
-    return { ...data, avatar: proxied };
-  } catch {
-    return data;
-  }
-}
-
 export interface Client {
   callTool(args: { name: string; arguments: Record<string, unknown> }): Promise<unknown>;
 }
@@ -175,7 +153,7 @@ export function createToolAdapter(client: Client): LoginAdapter {
         for (const event of snapshot.events ?? []) {
           if (event.seq > seq) seq = event.seq;
           // `seq` 必须带回去：组件按 `data.seq` 去重，丢了就会重放同一批事件。
-          emit({ type: event.type, data: { ...sameOriginAvatar(event.data), seq: event.seq } });
+          emit({ type: event.type, data: { ...event.data, seq: event.seq } });
         }
         if (snapshot.status === 'ready') { emit({ type: 'done', data: {} }); return; }
         if (snapshot.status === 'failed') { emit({ type: 'error', data: { message: snapshot.error || '同步失败，请重新开始' } }); return; }

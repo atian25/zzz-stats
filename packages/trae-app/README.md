@@ -32,12 +32,21 @@ run 只在内存里保留 30 分钟，链接过期后提示重新同步。
 report 里的 `icons` 值就是 `/icons/<dir>/<id>.png`——能落到站点 origin 是因为 runtime 给
 `mcp-app.html` 注入了 `<base href="<origin>/">`。
 
-**绳匠头像走同源代理，且必须是绝对同源 URL。** 报表包的 `meAvatar` 只认 `^https?://`
-（不认 `data:`），而米游社头像在 `upload-bbs.miyoushe.com`，被同一条 CSP 拦成裂图。
-所以 `web/adapter.ts` 把 `account` 事件里的头像改写成
-`new URL('/avatar?u=<encoded>', document.baseURI).href`，`server/main.ts` 的 `/avatar`
-再按 **https + 米哈游家族域名白名单 + 只收 `image/*` + 1 MB 上限 + 8 秒超时** 去取图并缓存；
-校验不过、取不到一律 404（页面自动退成昵称首字）。**这是一条出站请求入口，按 SSRF 对待。**
+**绳匠头像必须走「精确域名 CSP 白名单」，不能同源代理、不能通配。** 两条约束同时成立：
+报表包的 `projectEvent` 只接受 `https://<host>.(mihoyo|miyoushe|hoyoverse).com/`（同源地址
+与 `data:` 一律丢掉，表现是页面退回昵称首字），而宿主默认 `img-src` 只有
+`'self' data: blob: <站点 origin>`（米游社 CDN 会变成裂图）。解法是 `ui.meta.ui.csp.resourceDomains`
+里写**精确 host**（`upload-bbs.miyoushe.com` 等）。
+**写成 `https://*.mihoyo.com` 会让应用直接打不开**（`policy_denied`，v9 事故，客户端
+`renderer.log` 里有 `[TraeApp runtime failed] ... reason: load`）。
+
+**头像要在登录后立刻出现**：正式 `account` 事件带昵称/UID，但要等 `collect()` 跑完（几十秒），
+所以编排内核在登录成功、进 `collect()` 之前先发一条**只带头像**的 `account` 事件
+（`announceAvatar()`，昵称留空由渲染层退回「绳匠」），采集结束再发一条覆盖。见 `packages/core-service/index.mjs`。
+
+**同步中就用紧凑头像尺寸**：报表包只在 `linked` 态把 `--duo-slot` 收到 72px，`syncing` 仍是 120px，
+于是头像「先大后小跳一下」。`web/app.css.txt` 里把 `[data-state="syncing"]` 按三档断点对齐到
+`linked` 的尺寸（72 / 64 / 56 / 52）。
 
 **二维码轮询在宿主侧带一层重试**（`src/runs.ts` 的 `resilientFetch`）。passport 对机房出口 IP
 会回 `retcode -3503`「当前设备或网络环境存在风险」，而 SDK 0.1.4 是一次失败就整次登录作废，

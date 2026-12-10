@@ -419,10 +419,13 @@
   现在的实现：`scripts/sync-assets.mjs` 把 120 张 PNG 构建期内联成 `src/vendor/icon-bytes.ts`，
   `server/main.ts` 的 `routes` 出 `GET /icons/:dir/:id.png`，report 的 `icons` 值用同源相对路径
   （靠 runtime 注入的 `<base href="<origin>/">` 落到站点 origin）。**别再把域名写回 meta。**
-  **绳匠头像同理但有额外约束**：报表包的 `meAvatar` 只认 `^https?://`（不认 `data:`），
-  所以 `web/adapter.ts` 把它改写成 `new URL('/avatar?u=<encoded>', document.baseURI).href`，
-  由 `server/main.ts` 的 `/avatar` 代理取图（https + 米哈游家族域名白名单 + 只收 `image/*`
-  + 1 MB 上限 + 8 秒超时，失败 404 让页面退成昵称首字）。**那是一条出站请求入口，按 SSRF 对待。**
+  **绳匠头像不一样，别照图标抄：** 报表包的 `meAvatar` / `projectEvent` 只认
+  `https://<host>.(mihoyo|miyoushe|hoyoverse).com/`（同源地址与 `data:` 会被丢掉、退回昵称首字），
+  所以头像走 `ui.meta.ui.csp.resourceDomains` 的**精确域名白名单**（`upload-bbs.miyoushe.com` 等）。
+  **写成 `https://*.mihoyo.com` 会让应用直接打不开**（`policy_denied`，客户端
+  `renderer.log` 的 `[TraeApp runtime failed] ... reason: load`，v9 事故实测）。
+  另外头像在登录时就有了，`account` 事件却要等 `collect()` 跑完，所以编排内核在进 `collect()`
+  之前先发一条只带头像的 `account`（`announceAvatar()`），采集结束再发完整的那条。
 - **二维码轮询的抖动不能作废整次登录**。passport 对机房出口 IP 会回 `retcode -3503`
   （「当前设备或网络环境存在风险」），`-3501` 才是二维码真失效。SDK 侧已按这个分层重试
   （`packages/sdk/login-node.mjs`）；App 还额外在 `src/runs.ts` 的 `resilientFetch` 里兜了一层，
