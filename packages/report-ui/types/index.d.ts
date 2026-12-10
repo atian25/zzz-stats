@@ -26,14 +26,39 @@ export interface LoginAdapter {
   subscribe(runId: string, onEvent: (event: LoginEvent) => void, onConnection?: (state: string) => void): () => void;
   getReport(runId: string, options?: { signal?: AbortSignal }): Promise<Report>;
 }
+export interface LoginDemoEntry {
+  key: string;
+  label: string;
+  /** Prepared report rendered by the same component as the real archive. */
+  report?: Report;
+  /** Fallback screenshot when no report is available. */
+  src?: string;
+}
+export interface LoginAgent {
+  name: string;
+  greeting: string;
+  lines: string[];
+  /** Image URL or data URL; the component never fetches anything else. */
+  icon: string;
+  theme?: string;
+}
+export interface LoginUrlState {
+  read(): string;
+  write(view: string): void;
+  subscribe(handler: (view: string) => void): () => void;
+}
 export function ZzzStatsApp(props: {
   adapter: LoginAdapter;
   onComplete?: (report: Report, context: { runId: string }) => void;
   renderReport?: (report: Report, context: { runId: string }) => ReactNode;
-  /** Already-prepared report for the intro's 「看示例报表」button; never touches the adapter. */
+  /** Already-prepared report shown by the intro's sample entry; never touches the adapter. */
   sampleReport?: Report | null;
-  /** Data URL preview shown in the intro; purely illustrative, omitted means text-only. */
-  introImage?: string | null;
+  /** Sample archive tabs rendered inside the landing page. */
+  demoImages?: LoginDemoEntry[] | null;
+  /** Rotating greeters; purely illustrative. */
+  agentPool?: LoginAgent[] | null;
+  /** Lets the host mirror the view into its own URL. The component never touches history. */
+  urlState?: LoginUrlState;
 }): ReactNode;
 export function LoginPanel(props: Record<string, any>): ReactNode;
 export function CollectionStatus(props: Record<string, any>): ReactNode;
