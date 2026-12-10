@@ -214,19 +214,40 @@
   text-align: center;
 }
 
-/* 未关联的名字行是可点的入口：看起来是文字，整块区域都能点 */
+/*
+ * 未关联的名字行是可点的入口。这里**必须是按钮的样子**，不能只是一行金字：
+ * 首次进来的人不会把「开启专属调频档案」当成可点的地方（实测反馈拿它当说明文字）。
+ *
+ * 竖向留白靠 `box-shadow` 的 6px 扩散画出来，**不用 padding**：
+ * 四态几何（左右头像同高、名字同基线、连线居中）是契约，加了竖向 padding 或负 margin
+ * 都会把右侧名字行顶偏（`login-browser.mjs` 的 `name row top` 断言当场就会挂）。
+ * 水平方向可以用 padding + 等量负 margin，不影响基线也不占格子。
+ */
 .zzz-login-duo-cta {
   appearance: none;
-  margin: 0; padding: 0;
-  border: 0; background: none;
+  margin: 0 -13px; padding: 0 13px;
+  border: 0; border-radius: 999px;
+  background: rgba(245, 192, 74, .2);
   color: var(--zzz-login-accent);
   font: inherit; font-size: 14px; font-weight: 700;
   line-height: 1.4;
   cursor: pointer;
-  transition: color .15s ease;
+  box-shadow: 0 0 0 6px rgba(245, 192, 74, .2), 0 0 18px rgba(245, 192, 74, .16);
+  transition: background .15s ease, color .15s ease, box-shadow .18s ease, transform .12s ease;
 }
-.zzz-login-duo-cta:hover:not(:disabled) { color: #ffd977; }
-.zzz-login-duo-cta:disabled { opacity: .45; cursor: default; }
+/* 小箭头：告诉人「点它开始」，不是一句说明 */
+.zzz-login-duo-cta::after {
+  content: "→";
+  margin-left: 7px;
+  font-weight: 800;
+}
+.zzz-login-duo-cta:hover:not(:disabled) {
+  color: #ffd977;
+  background: rgba(245, 192, 74, .3);
+  box-shadow: 0 0 0 6px rgba(245, 192, 74, .3), 0 0 24px rgba(245, 192, 74, .32);
+}
+.zzz-login-duo-cta:active:not(:disabled) { transform: translateY(1px); }
+.zzz-login-duo-cta:disabled { opacity: .45; cursor: default; box-shadow: 0 0 0 6px rgba(245, 192, 74, .1); }
 
 /* ---- 槽位：四态共用 var(--duo-slot) 的方形/圆形槽 ---- */
 .zzz-login-duo-slot {
