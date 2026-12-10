@@ -5,7 +5,7 @@
     "name": "绝区零调频档案",
     "summary": "扫码同步《绝区零》抽卡记录，生成一份可交互的调频统计档案。",
     "description": "把米游社里的调频记录读出来，整理成绳匠专属的统计档案：总抽数、出金次数、角色池不歪率、每 UP 平均抽数、各频道的出金明细与 UP 汇总，并给出欧气与歪运标签。档案可以按版本、频道筛选，也能直接问对话里的 AI 要一段文字摘要。每次同步都需要用米游社 App 扫码授权，数据只在本次会话内使用。",
-    "usage_guide": "点「开启我的调频档案」，用米游社 App 扫码授权，稍等片刻就会看到统计报表；也可以在对话里让 AI 直接念出这次的抽卡摘要。想知道最新数据就点「重新同步」，重新扫一次码即可。",
+    "usage_guide": "点「开启专属调频档案」，用米游社 App 扫码授权，稍等片刻就会看到统计报表；署名旁边的小图标可以随时更新档案，重新扫一次码即可。也可以直接在对话里让 AI 念出这次的抽卡摘要。",
     "tags": [
       "绝区零",
       "抽卡统计",
@@ -14,7 +14,13 @@
     "category_ids": [
       "gaming_entertainment"
     ],
-    "icon_ref": "appimg:app-images:fe324904306ff8258ee9812f66ed024d44ea8fa10c1b01ac65cf55e186fff61c:b566a30f882650c13a03ff8d.png"
+    "icon_ref": "appimg:app-images:fe324904306ff8258ee9812f66ed024d44ea8fa10c1b01ac65cf55e186fff61c:b566a30f882650c13a03ff8d.png",
+    "cover_ref": "appimg:app-images:76f8c0e509d67572097e5bed412341f5da2ac56c62bf284d2044cd6a30c9871d:165ecd864ef4fec5c4847018.png",
+    "preview_refs": [
+      "appimg:app-images:76f8c0e509d67572097e5bed412341f5da2ac56c62bf284d2044cd6a30c9871d:5afcb9e84405fb09bb5388e6.png",
+      "appimg:app-images:5cfa0da88b1142d0ab7ba4afff5bc21e2afc63506662a9943c1fa52667b0ebf7:985027f5f5c10ee70eb362ba.png",
+      "appimg:app-images:a6fbaabb870fdb39218993f2c1d99a6fe7d841b8607787303c536e7ba4d144f4:4a0df3f6b9e9c0f86a59368e.png"
+    ]
   },
   "package": {
     "descriptor_url": "/package/index.json"
