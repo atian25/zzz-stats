@@ -4,6 +4,11 @@
   "private": false,
   "type": "module",
   "description": "zzz-stats 采集运行内核：宿主无关的 run 编排、进度事件、登录态复用与 TTL 回收。",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/atian25/zzz-stats.git",
+    "directory": "packages/core-service"
+  },
   "engines": {
     "node": ">=22"
   },
