@@ -573,17 +573,17 @@
   /*
    * 窄屏：邀请条转纵向，头像与名字居顶、文案居中、CTA 占满宽度。
    * 不改成「头像挪到文案下面」——那样按钮会被推得很低，首屏看不到。
+   *
+   * 三块（头像/文案/CTA）实际在 .zzz-login-invite-inner 里，外层只是容器：
+   * 必须让 inner 一起转 column，否则它仍是 row ——
+   * actions 的 width:100% 在 row 里 basis 吃满整行，把 copy 挤成 0 宽
+   * （min-width:0 允许塌缩），问候语就成了一字一行竖排。
    */
   .zzz-login-invite { flex-direction: column; align-items: center; text-align: center; gap: 16px; padding: 20px 18px; }
+  .zzz-login-invite-inner { flex-direction: column; gap: 16px; }
   .zzz-login-invite-copy { text-align: center; }
   .zzz-login-invite-actions { width: 100%; }
   .zzz-login-invite-actions .zzz-login-button { width: 100%; justify-content: center; }
-  .zzz-login-agent { width: 76px; height: 76px; }
-
-  /*
-   * 单列时立绘缩成右上角小卡（而不是挪到下方占满一屏）：
-   * 手机上一屏本来就窄，把 200px 高的人物放在文案下面会把 CTA 之外的所有东西挤走。
-   */
   .zzz-login-agent { width: 76px; height: 76px; }
 }
 
