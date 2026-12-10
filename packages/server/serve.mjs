@@ -14,18 +14,20 @@
  * 自己的进度、自己的报表。run 与 run 之间没有任何共享状态，也互相看不到对方的信息。
  *
  * 上一版是全局单例 `currentRun`，第二个人点开始会把第一个人的扫码顶掉
- * （`startRun()` 里 `cancelRun(前一个)`）—— 多人用会直接串台。这一版删除那个设计：
+ * （启动新 run 时 cancel 前一个）—— 多人用会直接串台。这一版删除那个设计：
  *
  *   - 所有按 run 取数据的地方都必须带 runId：`/api/events?runId=`、`/report?runId=`
- *   - run 之间不共享任何可变状态；`RUNS` 只是「按 id 查表」，不参与流程判断
+ *   - run 之间不共享任何可变状态；run 表只是「按 id 查表」，不参与流程判断
  *   - 有并发上限（`--max-runs`，默认 8），超了返回 503 + 明确文案，而不是把别人的顶掉
+ *
+ * **run 表与采集流程本身不在这里**，在 `packages/core-service`（TRAE App 也用同一套）。
+ * 本文件是第四个外壳：解析参数、接 HTTP/SSE、决定报表怎么渲染，别的都不做。
  *
  * ## 报表**不落盘**
  *
- * `collectData()` 拿到的 files 直接在内存里交给 `buildReport()`，HTML 存在该 run 上，
- * `/report?runId=` 从内存返回。理由：这个服务的产物是「当场看一次」，
- * 不是「归档到磁盘」；而且多人同时用时，落盘会让他们互相覆盖
- * （昵称可能相同，账号目录就是同一个）。
+ * 采集拿到的 files 直接留在内存里，`/report?runId=` 每次请求拿它现渲染。
+ * 理由：这个服务的产物是「当场看一次」，不是「归档到磁盘」；
+ * 而且多人同时用时，落盘会让他们互相覆盖（昵称可能相同，账号目录就是同一个）。
  *
  * 需要落盘归档时用两个 CLI（`collect.mjs` / `build-report.mjs`），那是另一套语义：
  * 一个账号一个目录、数据 + 报表放一起、可以拷走部署。
@@ -61,8 +63,10 @@ import { join, dirname, resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
 import { createHash } from 'node:crypto';
-/* 采集层在 packages/sdk；报表渲染器留在 skill 的 scripts —— 两个出口，别混 */
+/* 采集层在 packages/sdk；运行编排在 packages/core-service；报表渲染在 report-ui。
+ * 三个出口各管一段，别混：本文件是「第四个外壳」，只做接线。 */
 import { login, collect } from '@atian25/zzz-stats-sdk';
+import { createRunService, createSessionStore, redact } from '@atian25/zzz-stats-core-service';
 import { buildReport, buildLoginPage, prepareReport, ICONS_DIR, INTRO_DIR } from '@atian25/zzz-stats-report/node';
 
 // ---------------------------------------------------------------- 参数
@@ -187,126 +191,39 @@ if (!Number.isInteger(MAX_RUNS) || MAX_RUNS <= 0) {
 
 const TTL_MS = Math.max(1, TTL_MIN) * 60 * 1000;
 
-// ---------------------------------------------------------------- run 表
-
-/**
- * 所有 run。
- *
- * **这里不参与任何流程判断**：不是「当前 run」，也没有「上一个 run」的概念。
- * 它只是 `id → run` 的查表，供 `/api/events?runId=` 与 `/report?runId=` 找自己那份。
- *
- * 多人同时用时，同一个人开两个标签页也会是两个 run —— 这是对的：
- * 他们各有各的二维码，互不干扰。
- */
-const RUNS = new Map();
+// ---------------------------------------------------------------- 运行内核
 
 /*
- * 「同一次浏览器会话」的登录态缓存。键是前端生成的 sessionId。
+ * run 表、登录/取数流程、进度事件、登录态复用、TTL 回收、凭据脱敏
+ * 全部在 `packages/core-service` —— 本服务和 TRAE App 用的是同一套。
+ * 这里只留「本机 HTTP 服务特有的东西」：SSE 帧、路由、静态资源、参数解析。
  *
- * 三条约束（改之前先读 `execute()` 顶上那段注释）：
- *   1. 只按 sessionId 取，**不存在任何全局「最近一次登录」的槽位**——
- *      有的话 B 点一下就能不扫码看到 A 的数据；
- *   2. 过期/失效就整条丢弃，回退到扫码，不做无限重试；
- *   3. 前台看不到 Cookie：这里只存 SDK 的 session 对象，`cookieHeader` 不外泄，
- *      日志与 SSE 一律走 `redact()`。
+ * 两处**刻意注入**的开关：
+ *   - `sessions`：本服务复用登录态（同一次浏览器会话内不重扫）；TRAE App 不注入，
+ *     等于每次扫码。那是策略差异，不是能力差异。
+ *   - `validate`：采集完先试构建一次，模板坏了当场暴露，别等用户点开报表才发现。
+ *     这里**只校验、不保存产物** —— 真正的渲染发生在每次请求时（见 serveReport）。
  */
-const SESSIONS = new Map();
-
-/** 登录态最多留多久。超过就当过期，宁可让用户重扫。 */
-const SESSION_TTL_MS = Math.max(1, TTL_MIN) * 60 * 1000;
-
-/** 同时保留多少个会话登录态，防止长期运行把内存吃满。 */
-const MAX_SESSIONS = 32;
-
-/**
- * 取一个还能用的登录态。
- *
- * 过期的顺手删掉并 close —— 不清 cookie 等于让它躺在内存里等下次被误用。
- */
-function takeSession(sessionId) {
-  if (!sessionId) return null;
-  const rec = SESSIONS.get(sessionId);
-  if (!rec) return null;
-  if (rec.expiresAt <= Date.now()) {
-    SESSIONS.delete(sessionId);
-    void rec.session.close?.().catch?.(() => {});
-    return null;
-  }
-  return rec.session;
-}
-
-function keepSession(sessionId, session) {
-  if (!sessionId) return;
-  const prev = SESSIONS.get(sessionId);
-  if (prev && prev.session !== session) void prev.session.close?.().catch?.(() => {});
-  SESSIONS.set(sessionId, { session, expiresAt: Date.now() + SESSION_TTL_MS });
-  // 超上限时淘汰最早到期的那条（Map 迭代顺序 = 插入顺序，够用且不引入额外依赖）
-  while (SESSIONS.size > MAX_SESSIONS) {
-    const [oldest] = SESSIONS.keys();
-    const rec = SESSIONS.get(oldest);
-    SESSIONS.delete(oldest);
-    void rec?.session.close?.().catch?.(() => {});
-  }
-}
-
-function dropSession(sessionId) {
-  if (!sessionId) return;
-  const rec = SESSIONS.get(sessionId);
-  SESSIONS.delete(sessionId);
-  void rec?.session.close?.().catch?.(() => {});
-}
-
-let runCounter = 0;
-
-function makeRunId() {
-  runCounter += 1;
-  // 短、可读、单进程内唯一。不用随机数：重启后旧 runId 失效本来就想让人重新开始。
-  return `r${runCounter.toString(36)}-${Date.now().toString(36)}`;
-}
-
-/** 活着的（还没结束的）run 数量。并发上限只看这个。 */
-function liveRunCount() {
-  let n = 0;
-  for (const r of RUNS.values()) if (!r.finished) n += 1;
-  return n;
-}
-
-/** 回收：结束超过 TTL 的、以及已经结束且没人连着看的，释放内存。 */
-function reapRuns() {
-  const now = Date.now();
-  for (const [id, r] of RUNS) {
-    if (!r.finished) continue;
-    if (r.clients.size > 0) continue;          // 还有人在看事件流，先留着
-    if (now - r.finishedAt < TTL_MS) continue; // 还在「刚跑完可刷新」的窗口里
-    RUNS.delete(id);
-  }
-}
-
-// ---------------------------------------------------------------- 脱敏
-
-/**
- * 抹掉可能的凭据。
- *
- * SDK 现在的日志里没有 cookie/ticket，但这条链路一旦有人改 SDK、把请求头打进
- * 日志，凭据就会顺着 SSE 和终端漏出去。所以这里不赌「上游不会打」，
- * 而是把已知的 cookie 名、ticket、二维码 data URL 直接替换掉。
- *
- * @param {unknown} raw
- * @returns {string}
- */
-function redact(raw) {
-  const value = String(raw ?? '');
-  // Fail closed for credential-shaped messages, including JSON, headers and short tokens.
-  if (/cookie|authorization|bearer|(?:token|ticket|stoken|ltoken|password|验证码|密码)\s*["']?\s*[:=]/i.test(value)) return '敏感诊断信息已隐藏';
-  return value
-    .replace(/(?:\/Users\/|\/home\/|\/private\/tmp\/|\/tmp\/)[^\s"'<>]+/g, '<本地路径>')
-    .replace(/\b(cookie_token_v2|ltoken_v2|account_id_v2|account_mid_v2|ltuid_v2|ltmid_v2|account_id|ltuid|uni_web_token)=[^;\s"']+/gi, '$1=<已隐藏>')
-    .replace(/\b(ticket|stoken|token)=[A-Za-z0-9._~+/=-]{12,}/g, '$1=<已隐藏>')
-    .replace(/data:image\/(?:png|svg\+xml);base64,[A-Za-z0-9+/=]+/g, '<二维码图片>')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 400);
-}
+const service = createRunService({
+  sdk: { login, collect },
+  // 登录态最久留 --ttl 分钟；超过就当过期，宁可让用户重扫。
+  sessions: createSessionStore({ ttlMs: Math.max(1, TTL_MIN) * 60 * 1000 }),
+  maxRuns: MAX_RUNS,
+  ttlMs: TTL_MS,
+  channel: 'node',
+  validate: (files) => {
+    const built = buildReport({
+      files,
+      cfg: readCfg(),
+      logWarn: (m) => console.log('[zzz]', redact(m)),
+    });
+    return {
+      fatal: built.fatal,
+      note: `报表已就绪（${(Buffer.byteLength(built.html) / 1024 / 1024).toFixed(2)} MB，每次请求现渲染）`,
+    };
+  },
+  logger: console,
+});
 
 // ---------------------------------------------------------------- SSE
 
@@ -321,310 +238,8 @@ function frame(ev) {
   return `id: ${ev.seq}\nevent: ${ev.type}\ndata: ${JSON.stringify({ ...ev.data, seq: ev.seq })}\n\n`;
 }
 
-function emit(run, type, data = {}) {
-  const ev = { seq: ++run.seq, type, data };
-  run.events.push(ev);
-  for (const res of run.clients) {
-    try {
-      res.write(frame(ev));
-    } catch {
-      run.clients.delete(res);
-    }
-  }
-}
-
-/** 标记一次运行结束：发终止事件，然后关掉所有流。 */
-function finishRun(run) {
-  if (run.finished) return;
-  run.finished = true;
-  run.finishedAt = Date.now();
-  for (const res of run.clients) {
-    try {
-      res.end();
-    } catch { /* 对端已断开 */ }
-  }
-  run.clients.clear();
-}
-
-function cancelRun(run, reason) {
-  if (!run || run.finished || run.cancelled) return;
-  run.cancelled = reason;
-  /*
-   * abort 会让 SDK 里正在进行的 fetch 立刻抛 AbortError，登录轮询随之退出。
-   * 这是「同一个人点了重新开始」时唯一正确的做法：旧的那张码继续轮询下去，
-   * 一旦有人扫了它，就会在后台静默登录成功并开始取数 —— 用户完全不知道。
-   *
-   * 注意：**只有同一个 run 的发起者自己点重来才会走到这里**，
-   * 不同人的 run 之间永远不会互相 cancel。
-   */
-  try {
-    run.ac.abort();
-  } catch { /* 已中止 */ }
-}
-
-/** 新建一个 run 并开始执行。**不碰任何别的 run。** */
-function startRun(sessionId = null) {
-  const run = {
-    id: makeRunId(),
-    seq: 0,
-    events: [],
-    clients: new Set(),
-    finished: false,
-    finishedAt: 0,
-    cancelled: null,
-    ac: new AbortController(),
-    startedAt: Date.now(),
-    uid: null,
-    nickname: null,
-    /**
-     * 前端给的「这次浏览器会话」标识。
-     *
-     * 只用来在这**同一个标签页**内复用登录态；`null` 表示前端没给，
-     * 那就老老实实扫码（不回退到任何全局缓存）。
-     */
-    sessionId: typeof sessionId === 'string' && sessionId ? sessionId : null,
-    /**
-     * 采集到的**原始数据**（14 个键的 Map）。这是 run 的真身。
-     *
-     * **不预先构建 HTML**（这条改错过一次）：早先把 `buildReport()` 的结果
-     * 存成 `run.html` 直接返回，于是「改模板 / 改口径」对已经采过的 run 永远无效——
-     * 刷新看到的是那份冻结的 HTML。用户原话：「http server 就读取数据然后渲染，
-     * 这时候如果改了模版，理论上用之前的 json 数据能看到最新的」。
-     *
-     * 现在 `/report` 每次都拿这份原始数据现调 `buildReport()`（实测 22ms），
-     * 所以改了 `template.html` / `charts.js` / `config/report.json`，
-     * 刷新同一个 runId 就能看到新效果，不需要重新扫码。
-     *
-     * 仍然**只在内存里**，不写盘（多人同时用会互相覆盖账号目录）。
-     */
-    files: null,
-    /** 报表里的账号信息，供 /report 的标题与实际核对。 */
-    reportTitle: '',
-    error: null,
-  };
-  RUNS.set(run.id, run);
-
-  // 不 await：HTTP 立刻返回 runId，进度走 SSE。错误在 execute() 内部收口。
-  void execute(run);
-  return run;
-}
-
-/**
- * 一次完整流程：登录 → 取数 → 构建报表（全在内存里）。
- *
- * 阶段名：申请二维码 / 已登录并查到角色 / 开始取数 / 采集完成 / 构建报表。
- * SDK 的 `onProgress` 只有 login/collect/done 三个，「已登录并查到角色」没有独立事件 ——
- * 但拿到 `collect` 那一刻登录**必然已经完成**（SDK 是顺序 await 的），
- * 所以在那时补一条，不靠解析日志文本。
- *
- * ## 复用登录态：同一次浏览器会话内不再扫码
- *
- * 用户原话：「不要重复扫码的情况下可以重新爬取最新的数据」。这里按
- * **「同一次浏览器会话」**实现（用户明确选定的范围，不是「服务端全局缓存」）：
- *
- *   - 前端每次打开页面生成一个 `sessionId`，存在 **sessionStorage**（关标签页即失效），
- *     之后所有 `/api/start` 都带上它；
- *   - 服务端按 `sessionId` 存一份已登录的 session（含 Cookie），
- *     **只在这一个 sessionId 上复用**，`RUNS` 之间仍然零共享；
- *   - 换个浏览器 / 关掉标签页再开 = 新 sessionId = 重新扫码。
- *
- * 为什么不按账号或全局缓存：这个服务是多人同时用的，只要有一个全局
- * 「最近一次登录」的槽位，B 打开页面点一下就能不扫码拉到 A 账号的数据。
- * 那等于绕过了扫码这个授权动作。sessionId 是前端自己生成的随机串，
- * 它表达的正是「这还是刚才那个人的那个标签页」。
- *
- * ## 失效与回退
- *
- * Cookie 会在服务端过期（`-100` → `SdkError.code === 'AUTH_EXPIRED'`）。
- * 复用失败时**必须换一张新码让用户扫**，不能把「登录过期」显示成一个死错误：
- * 丢弃这份 session，再完整走一次登录。用户只看到一次新的二维码。
- */
-async function execute(run) {
-  const stage = (label, tone) => emit(run, 'stage', { label, tone, elapsed: Date.now() - run.startedAt });
-  const log = (msg) => {
-    const text = redact(msg);
-    if (!text) return;
-    console.log(`[zzz ${run.id}]`, text);
-    emit(run, 'log', { text });
-  };
-
-  /**
-   * 扫码登录。**只在需要（首次 / 复用失效）时调用。**
-   *
-   * 抽成函数而不是在两处各写一遍：这两条路径必须一模一样
-   * （同样的二维码推送、同样的 TTL、同样的取消绑定），
-   * 复制一份迟早会在「回退那次忘了推二维码」这种地方漂移。
-   */
-  const loginWithQr = async () => {
-    stage('申请二维码');
-    let qrDataUrl;
-    return login({
-      channel: 'node',
-      log,
-      signal: run.ac.signal,
-      login: {
-        method: 'qr',
-        onQr: async ({ dataUrl }) => {
-          qrDataUrl = dataUrl; // 等 SDK 的 qr-issued 提供协议 TTL 再发送
-        },
-      },
-      onProgress: (ev) => {
-        if (ev.stage === 'login' && ev.status === 'qr-issued' && qrDataUrl) {
-          /*
-           * issuedAt 是**服务器**记的签发时刻，不是发送时刻。
-           * 断线重连或关掉再进来时 SSE 会重放这条事件，客户端必须按
-           * `issuedAt + ttlMs` 算剩余时间 —— 否则旧码会被当成刚生成的新码，
-           * 倒计时回到满值，用户扫一个已经失效的码。
-           */
-          emit(run, 'qr', { dataUrl: qrDataUrl, ttlMs: ev.ttlMs, issuedAt: Date.now() });
-          qrDataUrl = undefined;
-          stage('二维码已生成，等待扫码');
-        } else if (ev.stage === 'login' && ev.status === 'scanned') {
-          stage('已扫码，等待确认');
-        }
-      },
-    });
-  };
-
-  try {
-    /*
-     * 复用判断必须在「申请二维码」这个阶段之前完成：
-     * 能复用就不该先给用户看一张等着被扫的码。
-     */
-    const reusable = takeSession(run.sessionId);
-    const collectOpts = {
-      // 采集频道由 SDK 内置；CFG 只供下方报表渲染。
-      log,
-      signal: run.ac.signal,
-      onProgress: (ev) => {
-        if (ev.stage === 'collect' && ev.status === 'started') {
-          stage('开始取数');
-        } else if (ev.stage === 'done') {
-          stage('采集完成', 'ok');
-        }
-      },
-    };
-
-    let result;
-    let session;
-    try {
-      if (reusable) {
-        /*
-         * 走复用：不申请二维码、不碰 login 阶段，直接把上一次的 session 交给 collect。
-         * 沿用同一个 run.ac.signal —— 用户点「重新开始」仍然能中止这一次。
-         */
-        session = reusable;
-        stage('复用本次会话的登录态', 'ok');
-        log('复用本次浏览器会话的登录态，跳过扫码');
-        stage('已登录并查到角色', 'ok');
-        result = await collect({ ...collectOpts, session });
-      } else {
-        session = await loginWithQr();
-        stage('已登录并查到角色', 'ok');
-        // 登录成功立刻留档：扫码这一步已经付过代价了，别让它白费
-        keepSession(run.sessionId, session);
-        result = await collect({ ...collectOpts, session });
-      }
-    } catch (e) {
-      /*
-       * 复用失败（最常见是 Cookie 过期：`AUTH_EXPIRED`，对应上游 -100）。
-       *
-       * 这里**只回退一次**：丢掉这份登录态，重新走一遍扫码。
-       * 不无限重试——如果新登录也失败，那是真失败，把错误交给外层。
-       *
-       * 判据是「这一次走的是复用」，不是「错误码等于 AUTH_EXPIRED」：
-       * 网络抖动导致的失败同样说明这份 session 不可靠，重扫一次最省事；
-       * 而刚扫完的码如果立刻失败，外层会把真实错误显示出来，不会死循环。
-       */
-      if (!reusable) throw e;
-      dropSession(run.sessionId);
-      log(`复用的登录态已失效（${e?.code ?? '错误'}），需要重新扫码`);
-      stage('登录态已过期，重新扫码', 'bad');
-
-      session = await loginWithQr();
-      stage('已登录并查到角色', 'ok');
-      keepSession(run.sessionId, session);
-      result = await collect({ ...collectOpts, session });
-    }
-
-    // collect 不关闭借入的 session；这里也不关 —— 它已经进 SESSIONS 供下次复用。
-    // 真正关闭发生在：过期、被替换、被丢弃、进程退出。
-
-    run.uid = result.gameUid;
-    run.nickname = result.nickname ?? null;
-    emit(run, 'account', { uid: run.uid, nickname: run.nickname });
-
-    stage('构建报表');
-    /*
-     * 内存直通：`collectData()` 的 files（Map）交给 `buildReport()`。
-     *
-     * **必须先把 meta 塞进 files**：`collectData()` 返回的 `files` 只有 13 个键，
-     * **`meta.json` 不在里面** —— 它是单独一个 `meta` 字段（见 `packages/sdk/collect.mjs` 文件头：
-     * 「产出 14 个键的 Map（不含 meta.json —— 那个要昵称，由外层补）」）。
-     * 少了它，报表拿不到昵称/UID/采集时间：产物照样能构建、`fatal` 是空的，
-     * 只是**页面上昵称和 UID 全是空的**。CLI 那边是写盘时手动补的，
-     * 这里内存直通必须自己补同样这一步。
-     *
-     * 键序也对齐 CLI 读盘时的顺序（index → meta → 各频道）：产物里内嵌的就是
-     * `JSON.stringify(files)`，键序不同，同样数据的报文就不一样了。
-     *
-     * **不落盘**：多人同时用时落盘会互相覆盖（同名昵称 → 同一个账号目录），
-     * 而且这个服务的产物是「当场看一次」，不是归档。
-     */
-    const ordered = new Map();
-    if (result.files.has('index.json')) ordered.set('index.json', result.files.get('index.json'));
-    ordered.set('meta.json', result.meta);
-    for (const [k, v] of result.files) {
-      if (k === 'index.json' || k === 'meta.json') continue;
-      ordered.set(k, v);
-    }
-
-    /*
-     * 先**试构建一次**：不带这一步，模板写坏时要等到用户点开报表才发现，
-     * 而那时进度条已经走到「完成」，看起来像成功。
-     *
-     * 但**只在这里校验、不保存 HTML** —— 真正的渲染发生在每次 `/report` 请求时，
-     * 这样改模板/口径后刷新即可生效（见 `run.files` 的注释）。
-     * 22ms 一次，不必缓存。
-     */
-    run.files = ordered;
-    const built = buildReport({
-      files: ordered,
-      cfg: readCfg(),
-      logWarn: (m) => console.log(`[zzz ${run.id}]`, redact(m)),
-    });
-    if (built.fatal.length) {
-      throw new Error(`构建失败（${built.fatal.length} 个致命问题）：\n${built.fatal.join('\n')}`);
-    }
-    const kb = (Buffer.byteLength(built.html) / 1024 / 1024).toFixed(2);
-    log(`报表已就绪（${kb} MB，每次请求现渲染）`);
-
-    emit(run, 'done', {
-      url: `/report?runId=${encodeURIComponent(run.id)}`,
-      nickname: run.nickname,
-      uid: run.uid,
-    });
-    stage('完成', 'ok');
-  } catch (e) {
-    /*
-     * 被自己点「重新开始」顶掉的运行不算失败：它本来就不该有结果。
-     * 单独发一个 cancelled，让还连着的那一页知道「你这次不用等了」，
-     * 而不是看到一个吓人的 AbortError。
-     */
-    if (run.cancelled || e?.name === 'AbortError' || e?.code === 'ABORT_ERR' || e?.code === 'ABORTED') {
-      emit(run, 'cancelled', { reason: run.cancelled ?? '已取消' });
-      stage('已取消', 'muted');
-      return;
-    }
-    const message = redact(e?.message ?? String(e)) || '未知错误';
-    run.error = message;
-    console.error(`[zzz ${run.id}] 失败：`, message);
-    emit(run, 'error', { message });
-    stage('失败', 'bad');
-  } finally {
-    finishRun(run);
-  }
-}
+/* emit / finish / cancel / startRun / execute 都在 core-service 里；
+ * 这里只把事件翻译成 SSE 帧。 */
 
 // ---------------------------------------------------------------- 静态资源
 
@@ -718,8 +333,14 @@ function sendHtml(res, html, code = 200) {
   sendText(res, code, html, 'text/html; charset=utf-8');
 }
 
-/** 把一条 run 的事件流接给浏览器；已结束的 run 重放完就关。 */
-function subscribe(req, res, run) {
+/**
+ * 把一条 run 的事件流接给浏览器；已结束的 run 重放完就关。
+ *
+ * @returns {boolean} run 不存在返回 false（调用方回 404）
+ */
+function subscribe(req, res, runId) {
+  // 同步查表：写响应头之前不能有 await 间隙，否则期间的事件会漏
+  if (!service.has(runId)) return false;
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-cache, no-transform',
@@ -728,25 +349,38 @@ function subscribe(req, res, run) {
     'X-Accel-Buffering': 'no',
   });
   res.write('retry: 1500\n\n');
-  for (const ev of run.events) res.write(frame(ev));
-  if (run.finished) {
-    res.end();
-    return;
-  }
-  run.clients.add(res);
   // 心跳：SSE 长时间没字节流，有些移动网络/中间层会主动断
   const hb = setInterval(() => {
     try {
       res.write(': ping\n\n');
     } catch {
       clearInterval(hb);
-      run.clients.delete(res);
     }
   }, 15000);
+  /*
+   * 补放历史 + 挂监听由 core 在**同一个 tick** 里做完。
+   * 中间一旦让出事件循环，那一瞬间 emit 出来的进度就永久丢了 ——
+   * 而「刷新页面」正好卡在这个窗口上。
+   */
+  const unsubscribe = service.subscribe(
+    runId,
+    (ev) => {
+      try {
+        res.write(frame(ev));
+      } catch { /* 对端已断开，close 回调会收尾 */ }
+    },
+    () => {
+      clearInterval(hb);
+      try {
+        res.end();
+      } catch { /* 已关 */ }
+    },
+  );
   req.on('close', () => {
     clearInterval(hb);
-    run.clients.delete(res);
+    unsubscribe?.();
   });
+  return true;
 }
 
 /** 从内存返回某个 run 的报表。**不读磁盘、不写磁盘。** */
@@ -757,14 +391,15 @@ function subscribe(req, res, run) {
  * 理论上用之前的 json 数据能看到最新的」。
  *
  * 早先这里返回的是采集时就构建好的 `run.html`，那份 HTML 一旦生成就冻结：
- * 之后改了 `template.html` / `charts.js` / `config/report.json`，
- * 刷新同一个 runId 看到的还是旧样子，只能重新扫码——白白浪费一次登录。
+ * 之后改了模板 / 组件 / `config/report.json`，刷新同一个 runId 看到的还是旧样子，
+ * 只能重新扫码——白白浪费一次登录。
  *
- * 现在改渲染存储在 run 上的**原始数据**。`buildReport()` 实测 22ms，
- * 没必要为这点开销再做缓存；而缓存一旦做了，又会出现「改了模板不生效」的同类问题。
+ * 现在渲染的是 run 上的**原始数据**（由 core-service 持有），
+ * 本文件只决定「怎么把它变成 HTML」。
  */
-function serveReport(res, run) {
-  if (!run) {
+async function serveReport(res, runId) {
+  const state = await service.state(runId);
+  if (!state) {
     sendHtml(res, pageMessage(
       '这次运行不存在或已过期',
       '报表只保留在服务进程的内存里，重启服务或超过保留时间就会消失。<br>回首页重新扫码即可。',
@@ -772,12 +407,13 @@ function serveReport(res, run) {
     ), 404);
     return;
   }
-  if (run.error) {
-    sendHtml(res, pageMessage('这次运行失败了', escapeHtml(run.error), 500), 500);
+  if (state.error) {
+    sendHtml(res, pageMessage('这次运行失败了', escapeHtml(state.error), 500), 500);
     return;
   }
+  const files = await service.files(runId);
   // 还在跑 / 还没拿到数据：给一个会自动刷新的等待页，而不是 404
-  if (!run.files) {
+  if (!files) {
     sendHtml(res, pageMessage('报表还在生成中', '这次运行还没有跑完，页面会自动刷新。', 202, true), 202);
     return;
   }
@@ -788,19 +424,19 @@ function serveReport(res, run) {
   let built;
   try {
     built = buildReport({
-      files: run.files,
+      files,
       cfg: readCfg(),
-      logWarn: (m) => console.log(`[zzz ${run.id}]`, redact(m)),
+      logWarn: (m) => console.log(`[zzz ${runId}]`, redact(m)),
     });
   } catch (e) {
     const message = redact(e?.message ?? String(e)) || '未知错误';
-    console.error(`[zzz ${run.id}] 渲染失败：`, message);
+    console.error(`[zzz ${runId}] 渲染失败：`, message);
     sendHtml(res, pageMessage('报表渲染失败', escapeHtml(message), 500), 500);
     return;
   }
   if (built.fatal.length) {
     const text = built.fatal.join('\n');
-    console.error(`[zzz ${run.id}] 渲染时校验失败：`, text);
+    console.error(`[zzz ${runId}] 渲染时校验失败：`, text);
     sendHtml(res, pageMessage(
       '报表校验失败',
       `<pre style="white-space:pre-wrap;text-align:left">${escapeHtml(text)}</pre>`,
@@ -913,7 +549,7 @@ function readHomeHtml() {
   return buildLoginPage({ sampleReport: demos[0]?.report ?? null, demoImages: demos.length ? demos : null });
 }
 
-const server = createServer((req, res) => {
+const server = createServer(async (req, res) => {
   let url;
   try {
     url = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
@@ -951,7 +587,7 @@ const server = createServer((req, res) => {
     }
 
     if (method === 'GET' && path === '/healthz') {
-      return sendJson(res, 200, { ok: true, live: liveRunCount(), max: MAX_RUNS });
+      return sendJson(res, 200, { ok: true, live: service.liveCount(), max: MAX_RUNS });
     }
 
     // 浏览器自己来要这个；204 让网络面板保持干净
@@ -962,69 +598,68 @@ const server = createServer((req, res) => {
 
     if (method === 'POST' && path === '/api/start') {
       /*
-       * 并发上限。**不踢掉别人的 run** —— 那正是上一版的 bug。
-       * 满了就明确告诉这个人「现在几个人在用，稍后再试」。
-       */
-      if (liveRunCount() >= MAX_RUNS) {
-        return sendJson(res, 503, {
-          message: `服务当前已有 ${MAX_RUNS} 个采集在跑，达到上限。等其中一个跑完再试（每个约 1~2 分钟）。`,
-          live: liveRunCount(),
-          max: MAX_RUNS,
-        }, { 'Retry-After': '20' });
-      }
-      reapRuns();
-      /*
-       * `sessionId` 从请求头取，不从 body —— 这一版前端用的是最简单的
+       * `sessionId` 从请求头取，不从 body —— 前端用的是最简单的
        * `fetch(..., { method: 'POST' })`，加 body 要连带改 CORS 预检那套。
-       * 它只是个「同一个标签页」的标签，不是鉴权凭证，见 `SESSIONS` 的注释。
+       * 它只是个「同一个标签页」的标签，不是鉴权凭证，见 core-service 的 session store。
        */
       const sessionId = req.headers['x-zzz-session'] ?? null;
-      const run = startRun(Array.isArray(sessionId) ? sessionId[0] : sessionId);
-      return sendJson(res, 200, { runId: run.id });
+      /*
+       * 并发上限由 core 判定：**不踢掉别人的 run** —— 那正是上一版的 bug。
+       * 满了就明确告诉这个人「现在几个人在用，稍后再试」。
+       */
+      const started = await service.start({ sessionId: Array.isArray(sessionId) ? sessionId[0] : sessionId });
+      if (!started.ok) {
+        return sendJson(res, 503, {
+          message: started.message,
+          live: started.live,
+          max: started.max,
+        }, { 'Retry-After': '20' });
+      }
+      return sendJson(res, 200, { runId: started.runId });
     }
 
     if (method === 'GET' && path === '/api/events') {
       const id = String(url.searchParams.get('runId') || '');
-      const run = RUNS.get(id);
-      if (!run) {
+      if (!subscribe(req, res, id)) {
         return sendText(res, 404, '404 没有这次运行（可能已过期，或服务重启过）。回首页重新开始即可。\n');
       }
-      return subscribe(req, res, run);
+      return undefined;
     }
 
     // 只保留「按 run 查状态」，**不提供「当前 run」** —— 那就又变回全局单例了
     if (method === 'GET' && path === '/api/state') {
       const id = String(url.searchParams.get('runId') || '');
-      const run = RUNS.get(id);
-      if (!run) return sendJson(res, 404, { message: '没有这次运行' });
+      const state = await service.state(id);
+      if (!state) return sendJson(res, 404, { message: '没有这次运行' });
       return sendJson(res, 200, {
-        runId: run.id,
-        finished: run.finished,
-        hasReport: Boolean(run.files),
-        error: run.error,
-        uid: run.uid,
-        nickname: run.nickname,
-        stages: run.events.filter((e) => e.type === 'stage').map((e) => e.data.label),
+        runId: state.runId,
+        finished: state.finished,
+        hasReport: state.hasReport,
+        error: state.error,
+        uid: state.uid,
+        nickname: state.nickname,
+        stages: state.stages,
       });
     }
 
     if (method === 'GET' && path === '/api/report') {
       const id = String(url.searchParams.get('runId') || '');
       if (!id) return sendJson(res, 400, { message: '缺少 runId' });
-      const run = RUNS.get(id);
-      if (!run) return sendJson(res, 404, { message: '没有这次运行' });
-      if (!run.finished) return sendJson(res, 409, { message: '采集尚未完成' });
-      if (!run.files) return sendJson(res, 422, { message: run.error || '没有采集数据' });
+      const state = await service.state(id);
+      if (!state) return sendJson(res, 404, { message: '没有这次运行' });
+      if (!state.finished) return sendJson(res, 409, { message: '采集尚未完成' });
+      const files = await service.files(id);
+      if (!files) return sendJson(res, 422, { message: state.error || '没有采集数据' });
       /*
        * 图标走 HTTP，不内联：report.icons 是 hash → `/api/icons/<hash>.png`，
        * 内容寻址所以可以 immutable 长缓存。单文件 HTML 才需要内联（`buildReport`
        * 不带 iconUrls），这里是浏览器请求，没有理由每个 run 再背 1 MB base64。
        */
       const result = prepareReport({
-        files: run.files,
+        files,
         cfg: readCfg(),
         iconUrls: iconUrl,
-        logWarn: m => console.log(`[zzz ${run.id}]`, redact(m)),
+        logWarn: m => console.log(`[zzz ${id}]`, redact(m)),
       });
       if (result.fatal.length) return sendJson(res, 422, { message: redact(result.fatal.join('；')) });
       return sendJson(res, 200, { report: result.report });
@@ -1051,7 +686,7 @@ const server = createServer((req, res) => {
           400,
         ), 400);
       }
-      return serveReport(res, RUNS.get(id));
+      return serveReport(res, id);
     }
 
     return sendText(res, 404, '404 没有这个页面\n');
@@ -1115,13 +750,15 @@ function hostNote(host) {
   return '  ⚠️  已监听 0.0.0.0：同一局域网内的人也能打开这个页面并发起登录，用完记得关。';
 }
 
-/* 定期回收结束的 run，释放内存里那份 2 MB 的 HTML。 */
-const reapTimer = setInterval(reapRuns, 60 * 1000);
+/* 定期回收结束的 run，释放内存里那份原始数据。 */
+const reapTimer = setInterval(() => { void service.reap(); }, 60 * 1000);
 reapTimer.unref();
 
 for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
   process.on(sig, () => {
-    for (const r of RUNS.values()) if (!r.finished) cancelRun(r, `收到 ${sig}`);
+    // 信号回调里只调同步路径：这两个方法的函数体里没有 await，整段立即执行
+    void service.cancelAll(`收到 ${sig}`);
+    void service.dispose();
     server.close();
     process.exit(code);
   });

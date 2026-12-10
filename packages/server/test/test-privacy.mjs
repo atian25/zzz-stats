@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import vm from 'node:vm';
 import { prepareReport } from '../../report-ui/node/prepare.mjs';
-const source = readFileSync(new URL('../serve.mjs', import.meta.url), 'utf8');
-const code = source.slice(source.indexOf('function redact('), source.indexOf('// ---------------------------------------------------------------- SSE'));
-const ctx = vm.createContext({}); vm.runInContext(code, ctx);
+/*
+ * `redact()` 现在在 core-service 里 —— 它和「凭据不出现在事件/日志」是同一条责任，
+ * 跟着编排走。这里直接引真实现，不再从 serve.mjs 里抠源码：
+ * 抠源码的写法在逻辑搬家时会静默失效（slice 找不到标记就是空串，vm 跑空脚本也不报错）。
+ */
+import { redact } from '@atian25/zzz-stats-core-service';
 for (const text of ['Cookie: short-secret', 'Authorization: Bearer synthetic-secret', '{"token":"short"}', 'TOKEN=short', 'ticket:short', 'password=short']) {
-  assert.equal(ctx.redact(text), '敏感诊断信息已隐藏');
+  assert.equal(redact(text), '敏感诊断信息已隐藏');
 }
-assert.ok(!ctx.redact('build /Users/fixture/project/file.jsx failed').includes('/Users/'));
-assert.equal(ctx.redact('正在取数'), '正在取数');
+assert.ok(!redact('build /Users/fixture/project/file.jsx failed').includes('/Users/'));
+assert.equal(redact('正在取数'), '正在取数');
 const dir = new URL('../../../fixtures/baseline/', import.meta.url);
 const baseline = Object.fromEntries(readdirSync(dir).filter(x => x.endsWith('.json')).map(x => [x, JSON.parse(readFileSync(new URL(x, dir)))]));
 assert.deepEqual(prepareReport({ files: baseline }).fatal, []);

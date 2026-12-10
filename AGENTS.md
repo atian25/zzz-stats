@@ -217,9 +217,10 @@
 - 改 `packages/sdk/login-node.mjs` / `packages/sdk/transport-node.mjs` → 那是**私有接口的逆向结论**
   （`x-rpc-app_id` / cookie 名 / `game_biz`）。改了会静默失败（回业务错误码，不是「接口不存在」）。
   出问题按这个顺序怀疑：app_id → cookie 名 → game_biz。别先怀疑网络。
-- **`packages/server/serve.mjs` 是「第三个外壳」，规则同上：只调 SDK、不改 SDK。**
+- **`packages/server/serve.mjs` 是「HTTP 外壳」：只调 core-service 与 SDK、不改它们。**
   本地 Web 服务（`node packages/server/serve.mjs`，默认 `0.0.0.0:3000`），
   浏览器里走完「扫码 → 取数 → 出报表」。它是**多人同时用**的服务，不是单人玩具。
+  采集编排（run 表、登录/取数、事件、复用、TTL）在 `packages/core-service`，见下。
   七条约束，改之前先看：
   - **前端与后端同目录（`packages/server/`），不内联进 serve.mjs。**
     `index.html` / `app.js` / `style.css` 三个文件与 `serve.mjs` 并排放在 `packages/server/` 下。
@@ -235,7 +236,8 @@
     **`/report` 不带 runId 返回 400，绝不猜「最近一个」** —— 猜了就让 A 看到 B 的报表。
     并发上限（`--max-runs`，默认 8）满了返回 503，**不踢掉别人的 run**。
   - **报表不落盘，只在内存；而且 `/report` 每次请求都现渲染，不缓存 HTML。**
-    run 上存的是**原始采集数据**（`run.files`），`/report` 拿它现调 `buildReport()`（实测 22ms）。
+    run 上存的是**原始采集数据**（core-service 里的 `run.files`），
+    `/report` 拿它现调 `buildReport()`（实测 22ms）。
     用户定的规则：「http server 就读取数据然后渲染，这时候如果改了模版，
     理论上用之前的 json 数据能看到最新的」。
     **别把 HTML 预构建后存回 run 里**——那条走过一次，后果是改了模板/口径后，
@@ -246,7 +248,8 @@
     **不要写 `output/`**：多人同时用会互相覆盖（同名昵称 → 同一个账号目录），
     而且这个服务的语义是「当场看一次」；归档是 CLI 的事。
   - **`collectData()` 返回的 `files` 不含 `meta.json`**（它是单独的 `meta` 字段）。
-    内存直通时必须先 `ordered.set('meta.json', result.meta)` 再交给 `buildReport()`，
+    内存直通时必须先 `ordered.set('meta.json', result.meta)` 再交给 `buildReport()`
+    （实现在 core-service 的 `execute()` 里），
     否则报表里昵称/UID 全空 —— 产物照样构建成功、`fatal` 也空，只是页面上没账号信息。
     CLI 是写盘时手动补的，服务这里同样，**这条已经漏过一次**。
   - **走纯 Node 路（`transport: 'node'`）且服务里不降级**，失败把真实错误显示在页面上；
@@ -307,13 +310,32 @@
   任何 `../../../packages/sdk/xxx.mjs` 都会在真实安装环境里直接崩。需要的小工具就在脚本内自带一份。
 - 真实 Chrome 验证使用 `test/test-cdp-chrome.mjs` 的独立端口/profile，**不连接用户日常 9222**。退出后确认自己启动的 PID 不存在、端口释放，只清理本次创建的 profile。不要把假网络通过写成真实账号扫码/短信已验收。
 
+### `packages/core-service/`：采集运行内核（宿主无关）
+
+一次采集的编排只有一份：run 表、登录/取数流程、进度事件、登录态复用、TTL 回收、`redact()`。
+`packages/server`、TRAE App、DSH 都是它的薄适配层，**不要在任何宿主里重写这套流程**。
+
+- **这里不许出现 `node:http` / MCP / React / `process.argv` / `process.exit`**，也不读报表模板、图标与配置。
+  宿主需要的一切靠注入：`sdk`（`login`/`collect`）、`validate`（采集完试构建一次，返回 `fatal`）、
+  `sessions`（要不要复用登录态）、`logger`。
+- **不注入 `sessions` ＝ 关闭复用**（TRAE App 就是这样：每次扫码）。这是策略差异，不是能力差异；
+  本地服务注入 `createSessionStore()` 才拿到「同一个标签页不重扫」。
+- **`validate` 只校验、不保存产物。** 真正渲染发生在宿主每次取报表时——`run` 上存的永远是原始数据。
+  把它换成「预先渲染好存起来」就等于让改模板对已采集的 run 失效（这个坑踩过一次）。
+- **读接口是 async（`start`/`state`/`events`/`files`），`subscribe`/`has`/`liveCount` 是同步。**
+  async 是为将来换持久化存储留签名；同步那三个是硬要求：`subscribe` 必须在与 `emit` 同一个 tick 里
+  完成「补放历史 + 挂监听」，中间让出事件循环就会丢掉刷新那一瞬间的进度。
+- 并发上限满了 `start()` 返回 `{ ok: false, code: 'busy' }`，**不踢掉别人的 run**。
+- 测试 `packages/server/test/test-sdk-integration.mjs` 现在**直连 core-service**（真实 SDK + 假 fetch），
+  不再从 `serve.mjs` 里抠源码切片——切片找不到标记时就是空串，vm 跑空脚本照样「通过」。
+
 ### `packages/server/`：本地 Web 服务
 
-服务是 SDK 与报表渲染器的消费者，只调公共接口，不把服务策略写回 SDK。使用说明与排查经验见 `packages/server/README.md`。
+服务是 core-service、SDK 与报表渲染器的消费者，只调公共接口，不把服务策略写回它们。使用说明与排查经验见 `packages/server/README.md`。
 
 - 前端 serve 与 index.html/app.js/style.css 同目录；前端不内联进后端，也不混入 skill 的报表资源。
 - 每次 start 创建独立 run，QR、事件、进度与 HTML 按 runId 隔离；不能用全局 currentRun，不能启动新任务时取消其他用户。
-- **登录态复用只按 `sessionId`（浏览器标签页）走，绝不做全局缓存。** 服务里走 `login()` + `collect()` 两步而不是 `collectData()`——后者在 finally 里 `session.close()`，Cookie 用完即毁，第二次必然重扫。复用范围由用户定死：「同一次浏览器会话内」。前端用 `sessionStorage` 存 `sessionId`（关标签页即失效），经 `x-zzz-session` 头传；服务端 `SESSIONS` 按这个键存 session。**任何形式的「最近一次登录」槽位都不许加**：这个服务多人同时用，有了它 B 点一下就能不扫码看到 A 的数据。复用命中时不再申请二维码；复用失败（`AUTH_EXPIRED`／-100）丢弃登录态、**回退扫码一次**，不能把过期显示成死错误，也不能无限重试。
+- **登录态复用只按 `sessionId`（浏览器标签页）走，绝不做全局缓存。** 服务里走 `login()` + `collect()` 两步而不是 `collectData()`——后者在 finally 里 `session.close()`，Cookie 用完即毁，第二次必然重扫。复用范围由用户定死：「同一次浏览器会话内」。前端用 `sessionStorage` 存 `sessionId`（关标签页即失效），经 `x-zzz-session` 头传；服务端按这个键存 session（实现已进 `core-service` 的 `createSessionStore`）。**任何形式的「最近一次登录」槽位都不许加**：这个服务多人同时用，有了它 B 点一下就能不扫码看到 A 的数据。复用命中时不再申请二维码；复用失败（`AUTH_EXPIRED`／-100）丢弃登录态、**回退扫码一次**，不能把过期显示成死错误，也不能无限重试。
 - 按 run 读取的接口必须带 runId；缺失返回 400，不猜最新账号。并发上限满时返回 503，不踢掉旧 run。
 - 只用 `channel: 'node'`，服务里不降级；SMS、浏览器策略与落盘归档是 CLI 的事。
 - 采集与 HTML 只保存在 run 内存中，结束后按 TTL 释放，不写 output。files 的 13 个键外要补 result.meta 为 meta.json 再交给 buildReport。
@@ -325,6 +347,48 @@
 - 首页图高按视口减非图预算计算，保留可读下限与上限。改 padding 时重新量预算，检查媒体查询顺序和跨断点单调性；极矮窗口可以滚动，不为塞首屏裁掉说明。
 - 先跑 `node packages/server/test/test-sdk-integration.mjs`；涉及交互/样式再独立浏览器验收两人隔离、QR 遮罩与笔记本/窄屏布局。验证另用独立端口，不重启用户当前服务。
 - 任何改动后跑 §8 回归基线与 §9.3 验收，确认控制台数字与截图。
+
+### `packages/trae-app/`：TRAE App（宿主之四）
+
+把「扫码 → 取数 → 看报表」搬进 TRAE 宿主。**没有新口径**：编排还是 `core-service`，
+采集还是 `sdk`，报表还是 `report-ui` 的 React 组件 `ZzzReport` —— 这里只多一层宿主适配。
+
+- **它不在 pnpm workspace 里**（`pnpm-workspace.yaml` 有 `!packages/trae-app`），用自己的
+  `package-lock.json` 和 npm 安装的 `node_modules`：云端只认 npm 锁文件，混进 workspace 就会
+  出现「本地跑得起来、发布包里是另一份依赖图」。
+- **不注入 `sessions`，所以每次都重新扫码**。App 没有「浏览器标签页」这种可复用的会话边界，
+  一旦做全局登录态缓存，B 打开应用点一下就能看到 A 的抽卡记录。
+- **发起 / 扫码 / 取消只认请求里的 `subject`**（`packages/core-service` 之外的这一层自己做）：
+  `runId → subject` 存在 `src/runs.ts` 里，`start` / `poll` 的本人数 / `progress` / `cancel`
+  都先过 `owned()`；run 被 TTL 回收后归属记录一起清掉。**绝不接受参数里的 userId。**
+- **二维码与完整报表只走 `visibility: ['app']` 的工具**（`zzz_poll_run` / `zzz_get_report`）。
+  **页面地址栏用 `#run=<runId>` 指向一条数据**：开始时写、取消时抹，带 hash 打开先「找回这条档案」
+  （在跑就继续显示二维码，已完成直接渲染报表，过期就提示重新同步）。
+  **这条链接是分享链接**：已完成报表（`zzz_get_report` → `sharedReport()`）**不校验归属**，
+  任何人拿到都能看同一份；但**扫码中的事件（含 `qr`）与进度仍然只回给发起人**
+  （`sharedPoll()` 只回状态、不回事件），否则别人能扫到 TA 的登录码、把他的 run 变成自己的数据。
+  访客的轮询**不写账号存储**（`zzz_poll_run` 只在本人才 `persist`），
+  页面按 `poll.owner === false` 显示成只读（不显示二维码、不给「重新同步 / 重新开始」）。
+  模型侧只有 `zzz_start_scan` / `zzz_query_run` / `zzz_get_summary` / `zzz_cancel_run`，
+  仍然全过归属检查：分享链路只影响页面看报表，不扩大模型侧的读取范围。
+  `zzz_start_scan` 立即返回 `runId`，不等扫码；摘要是 ≤2KB 的文字，别把整份 report 塞给模型。
+- **发布包必须删掉 `runtime/src/`**，用 `npm run prepare:release -- <OUT> --app-id <id>`
+  （= `scripts/prepare-upload.mjs`：跑官方 `prepare-release` → 删 `runtime/src` → 重打 zip）。
+  不删的话平台构建任务会 `BUILD_JOB_FAILED`（`BackoffLimitExceeded`，pod 反复重启）。
+  **这个目录是我们的副产品**：`src/**` 被 esbuild 内联进 `runtime/server/main.mjs` 之后，
+  tsc 编出的 `dist/src/**` 又被整棵复制进 `runtime/`，是没人 import 的死文件。
+  定位方法记在这里，省得下次再从「页面太大/依赖装不上」猜起：换成官方脚手架的 `runtime/`
+  能部署、只删 `runtime/src/` 也能部署，**页面 1.7MB 本身不是问题**（实测能部署）。
+- **报表包的资产必须在构建期内联**，不能用运行时 `require.resolve`：发布包不含 `node_modules`。
+  所以 `scripts/sync-assets.mjs` 把 `report-ui` 的 `styles.css` 抄成 `web/report.css.txt`、
+  把 `assets/config/report.json` 抄成 `src/vendor/report-config.ts`。升级报表包之后要重跑
+  （`npm run build` 与 `prepare:release` 都会先跑一次）。
+- **样式只能以文本注入 `<style>`**：构建器用 esbuild 默认配置把 `web/main.ts` 打成单文件，
+  `import './x.css'` 的产物不会被 HTML 引用，实测直接丢样式。
+- **图标走 CDN**（`icons-cdn` 解析器），不是包里 0.1.0 的 base64 内联：report 要经 MCP 传给页面，
+  内联会让每次取报表多 1~2MB。等报表包发布带 `icons: 'cdn'` 的版本，再改回 `prepareReport`。
+- 宿主限制：不要把本机业务服务当验收手段（`AGENTS.md` 顶上的开发期验收仍然适用），
+  App 的验收走 MCP 与真实宿主；也不能用浏览器调试/验收 TRAE App。
 
 ## 改完必须回填文档与模板
 

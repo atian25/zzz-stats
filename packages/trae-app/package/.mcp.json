@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "trae-app": {
+      "url": "https://${traeapp.hostname}/__trae_mcp",
+      "auth": "trae"
+    }
+  }
+}

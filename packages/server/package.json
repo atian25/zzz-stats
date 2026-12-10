@@ -7,6 +7,7 @@
   "bin": { "zzz-stats-server": "./serve.mjs" },
   "files": ["serve.mjs", "index.html", "app.js", "style.css"],
   "dependencies": {
+    "@atian25/zzz-stats-core-service": "workspace:*",
     "@atian25/zzz-stats-sdk": "workspace:*",
     "@atian25/zzz-stats-report": "workspace:*"
   }

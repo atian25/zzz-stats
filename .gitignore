@@ -38,6 +38,12 @@ node_modules/
 .pnpm-store/
 packages/report-ui/dist/
 
+# ---------------------------------------------------------------- TRAE App 云端登记
+# packages/trae-app 的 App ID、Release 修订号与部署请求单，只在本机恢复流程里用。
+/packages/trae-app/dist/
+/packages/trae-app/plugin/
+/trae-app-private/
+
 # ---------------------------------------------------------------- agent 临时工作区
 # .agents/ 是 coding agent 建的隔离 worktree（`git worktree add`），不是仓库的一部分：
 # 里面是分支的完整副本，永远不该入库——`git add -A` 会把整份副本塞进来。

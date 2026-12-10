@@ -1,6 +1,9 @@
 packages:
   - 'packages/*'
   - 'skills/zzz-stats'
+  # TRAE App 有自己的 npm 锁文件与 node_modules（云端部署只认它的 package-lock），
+  # 不能被 pnpm workspace 接管，否则本地跑起来的依赖图和发布包不是同一份。
+  - '!packages/trae-app'
 
 # Playwright 是可选 peer，由调用方安装，不在 workspace 安装时自动补齐。
 autoInstallPeers: false
@@ -17,3 +20,4 @@ linkWorkspacePackages: true
 overrides:
   '@atian25/zzz-stats-sdk': 'workspace:*'
   '@atian25/zzz-stats-report': 'workspace:*'
+  '@atian25/zzz-stats-core-service': 'workspace:*'

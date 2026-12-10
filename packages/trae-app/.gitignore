@@ -1,0 +1,10 @@
+node_modules/
+.trae/
+dist/
+plugin/
+/package/*
+!/package/.mcp.json
+!/package/capabilities.json
+!/package/plugin.json
+.trae-app-release/
+.trae-app-data/

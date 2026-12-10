@@ -7,10 +7,13 @@ settings:
 overrides:
   '@atian25/zzz-stats-sdk': workspace:*
   '@atian25/zzz-stats-report': workspace:*
+  '@atian25/zzz-stats-core-service': workspace:*
 
 importers:
 
   .: {}
+
+  packages/core-service: {}
 
   packages/mihoyo-api-sdk:
     dependencies:
@@ -52,6 +55,9 @@ importers:
 
   packages/server:
     dependencies:
+      '@atian25/zzz-stats-core-service':
+        specifier: workspace:*
+        version: link:../core-service
       '@atian25/zzz-stats-report':
         specifier: workspace:*
         version: link:../report-ui

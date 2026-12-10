@@ -1,0 +1,17 @@
+{
+  "app_id": "app_3e5f83f4-2bde-44a3-926b-7737ddd0ed45",
+  "channel": "local",
+  "package_path": "./package",
+  "display": {
+    "name": "绝区零调频档案",
+    "summary": "扫码同步《绝区零》抽卡记录，生成一份可交互的调频统计档案。",
+    "description": "把米游社里的调频记录读出来，整理成绳匠专属的统计档案：总抽数、出金次数、角色池不歪率、每 UP 平均抽数、各频道的出金明细与 UP 汇总。",
+    "tags": [
+      "绝区零",
+      "抽卡统计"
+    ]
+  },
+  "entry": {
+    "has_global_ui": true
+  }
+}

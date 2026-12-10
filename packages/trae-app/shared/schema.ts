@@ -1,0 +1,66 @@
+/**
+ * 服务端与页面共用的契约。
+ *
+ * `state` 是 Kit 的「主状态」：`show_app` / `open_app` / `read_state` 都按它渲染。
+ * 业务工具各自声明 `output`，返回自己的结构（进度、报表、摘要），不写进主状态。
+ */
+import { z } from 'zod';
+
+export const stateSchema = z.object({
+  /** idle=还没同步过；scanning=有 run 在跑；ready=最近一次成功；failed=最近一次失败。 */
+  status: z.enum(['idle', 'scanning', 'ready', 'failed']),
+  runId: z.string().max(64).nullable(),
+  nickname: z.string().max(64).nullable(),
+});
+export type AppState = z.infer<typeof stateSchema>;
+
+export const initial: AppState = { status: 'idle', runId: null, nickname: null };
+
+export const runStatusSchema = z.enum(['missing', 'running', 'ready', 'failed', 'cancelled']);
+
+/** 进度事件：`data` 是执行内核原样的载荷（stage/qr/account/log/...）。 */
+export const runEventSchema = z.object({
+  seq: z.number(),
+  type: z.string(),
+  data: z.record(z.string(), z.unknown()),
+});
+export type RunEventPayload = z.infer<typeof runEventSchema>;
+
+export const startOutput = z.object({
+  runId: z.string().nullable(),
+  message: z.string(),
+});
+
+export const pollOutput = z.object({
+  status: runStatusSchema,
+  runId: z.string(),
+  stage: z.string(),
+  events: z.array(runEventSchema),
+  nickname: z.string().nullable(),
+  uid: z.string().nullable(),
+  error: z.string().nullable(),
+  liveCount: z.number(),
+  /** true=本人；false=用分享链接打开的别人那一份（只读，事件与二维码不外发）。 */
+  owner: z.boolean(),
+});
+export type PollPayload = z.infer<typeof pollOutput>;
+
+export const progressOutput = z.object({
+  status: runStatusSchema,
+  stage: z.string(),
+  nickname: z.string().nullable(),
+  error: z.string().nullable(),
+});
+
+export const reportOutput = z.object({
+  report: z.record(z.string(), z.unknown()),
+});
+
+export const summaryOutput = z.object({
+  summary: z.string(),
+});
+
+export const cancelOutput = z.object({
+  ok: z.boolean(),
+  message: z.string(),
+});

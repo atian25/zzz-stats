@@ -1,0 +1,295 @@
+/**
+ * App 侧的采集编排：把「一次扫码 → 取数 → 报表数据」跑起来，并按用户隔离。
+ *
+ * 编排内核是 `vendor/core-service.mjs`（与本地 Web 服务、CLI 共用同一份实现）：
+ * run 表、登录/取数流程、进度事件、TTL 回收、凭据脱敏都在里面。
+ *
+ * 这个宿主**不注入 sessions**，所以每次都是重新扫码。那是刻意的：
+ * App 是多人共用的服务，没有「浏览器标签页」这种可复用的会话边界，
+ * 一旦做了全局登录态缓存，B 打开应用点一下就能看到 A 的抽卡记录。
+ */
+import { collect, login } from '@atian25/zzz-stats-sdk';
+import { createRunService } from './vendor/core-service.mjs';
+import type { RunEvent, RunState } from './vendor/core-service.mjs';
+import { prepareReport } from './report.js';
+
+/** 结束的 run 保留 30 分钟：够用户关掉面板再回来看到刚才那份报表。 */
+const TTL_MS = 30 * 60 * 1000;
+/** 并发上限只是防 OOM，不是「单人独占」；满了返回 busy，不踢掉别人。 */
+const MAX_RUNS = 8;
+const REAP_MS = 60 * 1000;
+
+const service = createRunService({
+  sdk: { login, collect },
+  channel: 'node',
+  maxRuns: MAX_RUNS,
+  ttlMs: TTL_MS,
+  validate: (files) => {
+    // 采集完先试算一次：数据自相矛盾（fatal）当场失败，不等用户点开报表。
+    const checked = prepareReport(files);
+    return { fatal: checked.fatal, note: checked.notes.length ? checked.notes.join('；') : undefined };
+  },
+  logger: console,
+});
+
+/** runId → 归属的 TRAE 账号。**所有按 run 的读取都要过这一层**。 */
+const owners = new Map<string, string>();
+/** 账号 → 最近一次 runId（面板关掉再打开时续上刚才那份）。 */
+const latest = new Map<string, string>();
+/** 账号 → 上一次同步出去的状态，避免每次轮询都写一次账号存储。 */
+const lastStatus = new Map<string, string>();
+
+let reaper: ReturnType<typeof setInterval> | null = null;
+
+export function startReaper(): void {
+  if (reaper) return;
+  reaper = setInterval(() => { void service.reap(); }, REAP_MS);
+  // 定时器不该拖住进程退出：unref 之后 Claude/TRAE 关闭时不会被它卡住。
+  reaper.unref?.();
+}
+
+export async function dispose(): Promise<void> {
+  if (reaper) { clearInterval(reaper); reaper = null; }
+  await service.dispose();
+}
+
+/**
+ * 归属检查：**发起、扫码、取消**都只给本人（runId 在这几条上不是凭据）。
+ *
+ * 已完成的报表是例外：`#run=<runId>` 是分享链接，任何人打开都能看那一份，
+ * 见 `sharedPoll()` 与 `sharedReport()`。所以读报表不再过这里。
+ *
+ * 顺带回收：core-service 按 TTL 丢掉 run 之后，这里的归属与索引也一起清掉，
+ * 否则长跑的服务会攒下几百条只增不减的小记录。
+ */
+function owned(subject: string, runId: string): string | null {
+  const id = String(runId ?? '');
+  if (!id) return null;
+  if (!service.has(id)) {
+    owners.delete(id);
+    if (latest.get(subject) === id) latest.delete(subject);
+    return null;
+  }
+  return owners.get(id) === subject ? id : null;
+}
+
+export type StartResult = {
+  runId: string | null;
+  message: string;
+}
+
+export async function start(subject: string): Promise<StartResult> {
+  const started = await service.start();
+  if (!started.ok) return { runId: null, message: started.message };
+  owners.set(started.runId, subject);
+  latest.set(subject, started.runId);
+  return {
+    runId: started.runId,
+    message: '同步已开始。请在应用面板里用米游社 App 扫码授权，授权后会自动取数并展示调频档案。',
+  };
+}
+
+export type RunStatus = 'missing' | 'running' | 'ready' | 'failed' | 'cancelled';
+
+function statusOf(state: RunState): RunStatus {
+  if (state.cancelled) return 'cancelled';
+  if (state.error) return 'failed';
+  if (state.finished) return state.hasReport ? 'ready' : 'failed';
+  return 'running';
+}
+
+export type PollResult = {
+  status: RunStatus;
+  runId: string;
+  stage: string;
+  events: RunEvent[];
+  nickname: string | null;
+  uid: string | null;
+  error: string | null;
+  liveCount: number;
+  /** 调用者是不是这条 run 的发起人。false = 用分享链接打开的别人那一份。 */
+  owner: boolean;
+}
+
+const STAGE_OF = (events: RunEvent[]): string => {
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    if (events[i].type === 'stage') return String(events[i].data?.label ?? '');
+  }
+  return '';
+};
+
+/**
+ * 页面轮询：只回 `afterSeq` 之后的新事件，避免每秒钟把整条进度重发一遍。
+ *
+ * 二维码**就在 `qr` 事件里**，不单独再复制一份：页面把它缓存在自己的 state 里，
+ * 按 `issuedAt + ttlMs` 算倒计时；重开面板时 afterSeq 从 0 开始，事件重放就又拿到同一张码了。
+ *
+ * 不是本人时走 `sharedPoll()`：分享链接只能看「好了没有」，拿不到事件。
+ */
+export async function poll(subject: string, runId: string, afterSeq: number): Promise<PollResult> {
+  const id = owned(subject, runId);
+  if (!id) return sharedPoll(runId);
+  const state = await service.state(id);
+  const events = (await service.events(id)) ?? [];
+  if (!state) return missingPoll();
+  const status = statusOf(state);
+  return {
+    status,
+    runId: id,
+    stage: STAGE_OF(events),
+    events: events.filter((event) => event.seq > afterSeq),
+    nickname: state.nickname,
+    uid: state.uid,
+    error: state.error,
+    liveCount: service.liveCount(),
+    owner: true,
+  };
+}
+
+const missingPoll = (): PollResult => ({
+  status: 'missing', runId: '', stage: '', events: [],
+  nickname: null, uid: null, error: '这次同步已结束或不存在，请重新开始。',
+  liveCount: service.liveCount(), owner: false,
+});
+
+/**
+ * 分享链接的轮询：**不校验归属**，但只回状态。
+ *
+ * 事件里带着 `qr`（那就是一张还能被扫的登录码）和明细日志，**绝不外发**——
+ * 分享出去的是「TA 的报表」，不是「TA 的登录二维码」。
+ * 所以别人打开的链接在扫码期间只会看到「还在同步」，完成后才拿到报表。
+ */
+async function sharedPoll(runId: string): Promise<PollResult> {
+  const id = String(runId ?? '');
+  const expired: PollResult = {
+    ...missingPoll(),
+    // 中性措辞：发起人刷新过期链接和访客打开失效分享都会看到这一条。
+    error: '这份档案已失效：它只在内存里保留 30 分钟，请重新同步一次。',
+  };
+  if (!id || !service.has(id)) return expired;
+  const state = await service.state(id);
+  if (!state) return expired;
+  const status = statusOf(state);
+  return {
+    status,
+    runId: id,
+    stage: '',
+    events: [],
+    // 昵称/UID 要等报表就绪才给：扫码期间它们还不属于「分享出去的那份档案」。
+    nickname: status === 'ready' ? state.nickname : null,
+    uid: status === 'ready' ? state.uid : null,
+    error: state.error,
+    liveCount: service.liveCount(),
+    owner: false,
+  };
+}
+
+/** 模型可见的进度：**不含二维码、不含明细日志**，只回答「现在到哪一步了」。仍只给本人。 */
+export async function progress(subject: string, runId: string): Promise<{ status: RunStatus; stage: string; nickname: string | null; error: string | null }> {
+  const id = owned(subject, runId);
+  if (!id) return { status: 'missing', stage: '', nickname: null, error: '这次同步已结束或不存在。' };
+  const state = await service.state(id);
+  if (!state) return { status: 'missing', stage: '', nickname: null, error: '这次同步已结束或不存在。' };
+  const events = (await service.events(id)) ?? [];
+  return { status: statusOf(state), stage: STAGE_OF(events), nickname: state.nickname, error: state.error };
+}
+
+/** 报表对象：**每次现算**，不缓存产物（改口径/配置后刷新即生效）。 */
+async function readReport(id: string): Promise<Record<string, unknown>> {
+  const files = await service.files(id);
+  if (!files) throw new Error('这次同步还没有可用数据，请等进度走完。');
+  const prepared = prepareReport(files);
+  if (prepared.fatal.length) throw new Error(`报表数据校验失败：${prepared.fatal.join('；')}`);
+  return prepared.report;
+}
+
+/** 本人读取（模型侧摘要走它）：过归属检查。 */
+export async function reportOf(subject: string, runId: string): Promise<Record<string, unknown>> {
+  const id = owned(subject, runId);
+  if (!id) throw new Error('这次同步已结束或不存在，请重新开始。');
+  return readReport(id);
+}
+
+/**
+ * 分享链接的报表：**不校验归属**，任何人凭 `#run=<runId>` 都能读到这一份。
+ *
+ * 门槛只剩「已经采完」：扫码中的 run 没有数据（`files` 还是 null），
+ * 而且它的二维码与进度也不会经分享链路外发（见 `sharedPoll()`）。
+ */
+export async function sharedReport(runId: string): Promise<Record<string, unknown>> {
+  const id = String(runId ?? '');
+  if (!id || !service.has(id)) throw new Error('这条分享链接已失效：档案只在内存保留 30 分钟，请让 TA 重新同步一次。');
+  const state = await service.state(id);
+  if (!state) throw new Error('这条分享链接已失效：档案只在内存保留 30 分钟，请让 TA 重新同步一次。');
+  if (statusOf(state) !== 'ready') throw new Error('这份档案还没准备好，等 TA 同步完再刷新。');
+  return readReport(id);
+}
+
+export async function cancel(subject: string, runId: string): Promise<{ ok: boolean; message: string }> {
+  const id = owned(subject, runId);
+  if (!id) return { ok: false, message: '这次同步已结束或不存在。' };
+  await service.cancel(id, '用户重新开始');
+  return { ok: true, message: '已取消这次同步。' };
+}
+
+/** 账号的最近一次 run（面板刚打开时用它决定显示什么）。 */
+export async function resume(subject: string): Promise<{ runId: string; status: RunStatus } | null> {
+  const runId = latest.get(subject);
+  if (!runId) return null;
+  const id = owned(subject, runId);
+  if (!id) { latest.delete(subject); return null; }
+  const state = await service.state(id);
+  if (!state) { latest.delete(subject); return null; }
+  return { runId: id, status: statusOf(state) };
+}
+
+/**
+ * 需要写账号存储时调它：只有状态真的变了才写，避免每秒一次轮询把存储写爆。
+ * @returns 状态是否发生了变化
+ */
+export function noteStatus(subject: string, status: string): boolean {
+  if (lastStatus.get(subject) === status) return false;
+  lastStatus.set(subject, status);
+  return true;
+}
+
+/** 一段给模型读的摘要：一两百个字说清「抽了多少、歪不歪、最新几金」。 */
+export function summarize(report: Record<string, unknown>): string {
+  const meta = (report.meta ?? {}) as Record<string, unknown>;
+  const totals = (report.totals ?? {}) as Record<string, unknown>;
+  const kpi = Array.isArray(report.kpi) ? (report.kpi as Array<Record<string, unknown>>) : [];
+  const channels = Array.isArray(report.channels) ? (report.channels as Array<Record<string, unknown>>) : [];
+  const items = Array.isArray(report.charSummary) ? (report.charSummary as Array<Record<string, unknown>>) : [];
+  const lines: string[] = [];
+
+  const who = [meta.nickname, meta.uid ? `UID ${meta.uid}` : '', meta.serverLabel].filter(Boolean).join(' · ');
+  if (who) lines.push(who);
+  const version = [meta.versionFrom, meta.versionTo].filter(Boolean).join('~');
+  if (version) lines.push(`数据版本 ${version}`);
+
+  const pulls = Number(totals.pulls ?? 0);
+  const golds = Number(totals.golds ?? 0);
+  if (pulls) lines.push(`累计调频 ${pulls} 抽，出金 ${golds} 次，平均 ${(pulls / Math.max(1, golds)).toFixed(1)} 抽/金`);
+  if (kpi.length) lines.push(kpi.map((item) => `${item.label} ${item.value}${item.unit ?? ''}`).join('；'));
+
+  for (const channel of channels) {
+    const stats = (channel.stats ?? {}) as Record<string, unknown>;
+    const pity = (channel.pity ?? {}) as Record<string, unknown>;
+    const parts = [`${channel.label}：${Number(stats.pulls ?? 0)} 抽 / ${Number(stats.sCount ?? 0)} 金`];
+    if (Number(stats.upCount ?? 0)) parts.push(`${Number(stats.upCount)} UP`);
+    if (Number.isFinite(pity.cur) && Number.isFinite(pity.cap)) parts.push(`当前垫 ${Number(pity.cur)}/${Number(pity.cap)}`);
+    lines.push(parts.join('，'));
+  }
+
+  const recent = items
+    .filter((item) => Number.isFinite(item.lastTime))
+    .sort((a, b) => Number(b.lastTime) - Number(a.lastTime))
+    .slice(0, 5);
+  if (recent.length) {
+    lines.push(`最近出金：${recent.map((item) => {
+      const weapon = String(item.itemType ?? '').includes('Weapon');
+      return `${item.name}（${weapon ? '音擎' : '代理人'}，${Number(item.pulls ?? 0)} 抽${item.isUp ? '，UP' : ''}）`;
+    }).join('、')}`);
+  }
+  return lines.join('\n');
+}

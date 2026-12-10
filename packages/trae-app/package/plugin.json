@@ -1,0 +1,21 @@
+{
+  "name": "trae-app",
+  "version": "0.1.0",
+  "skills": "./skills/",
+  "description": "A minimal MCP Server and interactive App for TRAE.",
+  "author": {
+    "name": "TRAE"
+  },
+  "i18n": {
+    "display_name": {
+      "en": "trae-app",
+      "zh-cn": "trae-app",
+      "ja": "trae-app"
+    },
+    "description": {
+      "en": "A Hello World application built with TRAE App Kit.",
+      "zh-cn": "使用 TRAE App Kit 构建的 Hello World 应用。",
+      "ja": "TRAE App Kit で構築された Hello World アプリ。"
+    }
+  }
+}
