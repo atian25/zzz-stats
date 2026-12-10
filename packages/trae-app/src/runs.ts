@@ -8,7 +8,7 @@
  * App 是多人共用的服务，没有「浏览器标签页」这种可复用的会话边界，
  * 一旦做了全局登录态缓存，B 打开应用点一下就能看到 A 的抽卡记录。
  */
-import { collect, login } from '@atian25/zzz-stats-sdk';
+import { collect, login as sdkLogin } from '@atian25/zzz-stats-sdk';
 import { createRunService } from './vendor/core-service.mjs';
 import type { RunEvent, RunState } from './vendor/core-service.mjs';
 import { prepareReport } from './report.js';
@@ -18,6 +18,44 @@ const TTL_MS = 30 * 60 * 1000;
 /** 并发上限只是防 OOM，不是「单人独占」；满了返回 busy，不踢掉别人。 */
 const MAX_RUNS = 8;
 const REAP_MS = 60 * 1000;
+
+/**
+ * 二维码轮询的宿主兜底：passport 对机房出口 IP 会回 `retcode -3503`
+ * （「当前设备或网络环境存在风险」，本地实测），而 SDK 0.1.4 是一失败就整次登录作废 ——
+ * 用户看到的现象是二维码刚出来两三秒就变黑、倒计时还在走，根本没机会扫。
+ *
+ * 这里在 fetch 这一层把「过一会儿再查就好」的失败重试掉，二维码与 TTL 都不动。
+ * 之所以放在宿主而不是 SDK：`dependencies.fetch` 本来就是 SDK 留给宿主的注入点，
+ * 而 App 只认 npm 上已发布的版本（带重试的那版还没发）。
+ * **SDK 发布带重试的版本后，这个包装可以整段删掉。**
+ */
+const QR_STATUS_RETRY = 6;
+const sleep = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+function resilientFetch(base: typeof fetch): typeof fetch {
+  const wrapped = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = typeof input === 'string' ? input
+      : input instanceof URL ? input.href : String((input as Request).url ?? '');
+    if (!url.includes('queryQRLoginStatus')) return base(input, init);
+    for (let attempt = 0; ; attempt += 1) {
+      const res = await base(input, init);
+      if (attempt >= QR_STATUS_RETRY || init?.signal?.aborted) return res;
+      if (res.ok === false && res.status !== 429 && res.status < 500) return res;
+      const body = await res.clone().json().catch(() => null) as { retcode?: number } | null;
+      const retryable = res.ok === false ? true : body?.retcode === -3503;
+      if (!retryable) return res;
+      console.log(`[zzz] 二维码轮询失败（${res.ok === false ? `HTTP ${res.status}` : `retcode=${body?.retcode}`}），${1000 * (attempt + 1)}ms 后重试`);
+      await sleep(1000 * (attempt + 1));
+    }
+  };
+  return wrapped as typeof fetch;
+}
+
+/** SDK 的 `login`，但把二维码轮询接上重试（见 `resilientFetch`）。 */
+const login = (options: Record<string, unknown>) => sdkLogin({
+  ...options,
+  dependencies: { fetch: resilientFetch(fetch) },
+});
 
 const service = createRunService({
   sdk: { login, collect },

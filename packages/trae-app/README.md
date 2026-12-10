@@ -22,6 +22,16 @@
 扫码期间的事件（含二维码）仍只回给发起人，访客的轮询也不会写进他自己的账号状态。
 run 只在内存里保留 30 分钟，链接过期后提示重新同步。
 
+**图标要在资源 meta 里放行米哈游 CDN。** 页面资源跑在 `trae-mcp-app://` 沙箱里，宿主默认的
+`img-src` 只有 `'self' data: blob:` 加站点 origin，米哈游的图标地址一律被拦（症状是柱状图顶上
+全是破图）。`server/main.ts` 的 `ui.meta.ui.csp.resourceDomains` 就是声明它的地方，
+Runtime 会把站点 origin 并进去、客户端据此拼 CSP。
+
+**二维码轮询在宿主侧带一层重试**（`src/runs.ts` 的 `resilientFetch`）。passport 对机房出口 IP
+会回 `retcode -3503`「当前设备或网络环境存在风险」，而 SDK 0.1.4 是一次失败就整次登录作废，
+用户看到的是「二维码刚出来两三秒就变黑、倒计时还在走」。等 SDK 发布自带这条重试的版本后，
+这个包装可以整段删掉。
+
 改报表包（样式、配置）之后要先 `npm run sync:assets` 把资产内联进产物；
 升级报表包同理。**发布包必须走 `npm run prepare:release -- <OUT> --app-id <id>`**，
 它会额外删掉 `runtime/src/`（不删的话平台构建任务会反复重启后失败）。原因见

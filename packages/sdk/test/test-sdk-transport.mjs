@@ -54,6 +54,19 @@ await test('Node QR payload、扫码确认事件、只读身份及幂等 close',
  assert.deepEqual(events.filter(e=>e.status!=='started').map(e=>e.status),['qr-issued','scanned','confirmed']);assert.equal(events[1].ttlMs,120000);
  await s.close();await s.close();assert.equal(s.cookieHeader,'');await rejects(()=>collect({session:s}),'INVALID_ARGUMENT');
 });
+await test('风控 -3503 不废掉二维码，下一轮继续',async()=>{
+ let polls=0;
+ const s=await login({login:{onQr:()=>{}},dependencies:{...deps,fetch:async url=>{
+ if(url.includes('createQRLogin')) return response({retcode:0,data:{url:'https://example.test/qr',ticket:'fake'}});
+ if(url.includes('queryQRLoginStatus')) {
+ if(polls++<2) return response({retcode:-3503,data:null,message:'请求失败，当前设备或网络环境存在风险'});
+ return response({retcode:0,data:{status:'Confirmed',user_info:{aid:'10'}}});
+ }
+ if(url.includes('getUserGameRolesByCookie')) return response({retcode:0,data:{list:[{region:'prod_gf_cn',game_uid:'10000001',nickname:'Test'}]}});
+ return response(empty);
+ }}});
+ assert.ok(s.cookieHeader);
+});
 await test('完整 Node 取数返回 13 键、独立 meta 与稳定顺序',async()=>{
  const r=await collectData({login:{onQr:()=>{}},dependencies:{...deps,fetch:network()}});
  assert.equal(r.files.size,13);assert.equal(r.files.has('meta.json'),false);assert.equal(r.meta.uid,r.gameUid);

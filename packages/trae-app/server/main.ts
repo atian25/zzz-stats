@@ -46,7 +46,33 @@ export default defineApp({
     if (state.status === 'failed') return '上一次同步没有成功，可以重新发起。';
     return '还没有同步过调频记录。';
   },
-  ui: { title: '绝区零调频档案' },
+  ui: {
+    title: '绝区零调频档案',
+    /*
+     * 图标走米哈游 CDN，必须在资源 meta 里显式放行。
+     *
+     * 宿主给 MCP App 页面的 CSP 默认是 `img-src 'self' data: blob: <站点 origin>`
+     * （`@byted-trae/trae-app-runtime/mcp.js` 会把站点 origin 并进 resourceDomains），
+     * 米哈游的图标地址不在其中 —— 实测效果是柱状图顶上、代理人列表里全是破图。
+     *
+     * 报表包的 `icons` 默认就取 CDN（见 packages/report-ui/node/icons-cdn.mjs）：
+     * 抽卡接口每条记录自带永久图标地址，下载/内联只是让 report 白白大 1 MB。
+     * `'self'` 在这里不够用：页面资源跑在 `trae-mcp-app://` 沙箱里，不是站点 origin。
+     */
+    meta: {
+      ui: {
+        prefersBorder: true,
+        csp: {
+          connectDomains: [],
+          resourceDomains: [
+            'https://*.mihoyo.com',
+            'https://*.miyoushe.com',
+            'https://*.hoyoverse.com',
+          ],
+        },
+      },
+    },
+  },
   setup(runtime) {
     runs.startReaper();
     runtime.onClose(() => { void runs.dispose(); });

@@ -14,6 +14,13 @@ import type { PollPayload } from '../shared/schema.js';
 
 /** 轮询间隔：一次采集 1~2 分钟，1.2 秒足够顺滑，也不会把宿主刷爆。 */
 const POLL_MS = 1200;
+/**
+ * 单次轮询的超时。宿主的 `callTool` 没有取消口，卡住就永远不会 resolve——
+ * 不设上限的表现是「二维码出现一次后一直转圈」，用户看不到任何错误。
+ */
+const POLL_TIMEOUT_MS = 12000;
+/** 连续这么多次拉不到进度就认输，把错误摆到面板上，而不是无限转圈。 */
+const MAX_FAILURES = 5;
 
 /** 地址栏里那条数据的锚点：`#run=<runId>`。 */
 const RUN_HASH = /(?:^|[#&])run=([A-Za-z0-9_-]{1,64})/;
@@ -64,10 +71,22 @@ export function createToolAdapter(client: Client): LoginAdapter {
     /**
      * 带 `#run=` 打开时**不再新开一次扫码**：直接把这条 runId 交给组件，
      * 由 subscribe 重放它的进度/二维码（还在跑）或直接取报表（已完成）。
+     *
+     * 但先要确认这条锚点还活着：内核的 run 只在内存里留 30 分钟，
+     * 拿一条已经过期的 runId 去订阅，用户看到的是「这次同步已结束」而不是新二维码，
+     * 还得再点一次。这里探一次，过期就抹掉锚点、正常开新的一单。
      */
     async start() {
       const resumed = readHashRun();
-      if (resumed) return { runId: resumed };
+      if (resumed) {
+        try {
+          const snapshot = await callTool<PollPayload>(client, 'zzz_poll_run', { runId: resumed, afterSeq: 0 });
+          if (snapshot.status !== 'missing') return { runId: resumed };
+        } catch {
+          // 查不到就按新的一单处理，不把用户卡在过期锚点上。
+        }
+        writeHashRun(null);
+      }
       const started = await callTool<{ runId: string | null; message: string }>(client, 'zzz_start_scan', {});
       if (!started?.runId) throw new Error(started?.message || '没能开始这次同步');
       writeHashRun(started.runId);
@@ -78,31 +97,63 @@ export function createToolAdapter(client: Client): LoginAdapter {
       let alive = true;
       let seq = 0;
       let timer = 0;
+      let failures = 0;
+      let logged = 0;
       const schedule = () => { if (alive) timer = window.setTimeout(() => { void tick(); }, POLL_MS); };
-      const tick = async () => {
-        let snapshot: PollPayload;
+      /*
+       * 组件的事件处理抛错不能让轮询停摆：`tick` 里任何一个未捕获异常
+       * 都会让这条 promise 静默 reject，后面没有人再 schedule。
+       */
+      const emit = (event: LoginEvent) => {
         try {
-          snapshot = await callTool<PollPayload>(client, 'zzz_poll_run', { runId, afterSeq: seq });
-        } catch {
-          if (!alive) return;
-          // 工具调用本身失败（宿主重连/超时）不是采集失败：只提示线路在重连，继续轮询。
+          onEvent(event);
+        } catch (error) {
+          if (logged++ < 3) console.error('[zzz-adapter] 事件处理失败', error);
+        }
+      };
+      const failed = (error: unknown) => {
+        failures += 1;
+        // 控制台是宿主唯一的取证入口（`logs console` 能读到），失败前三笔各记一条。
+        if (logged++ < 3) console.error('[zzz-adapter] 拉取进度失败', error);
+        if (failures < MAX_FAILURES) {
           onConnection?.('reconnecting');
           schedule();
           return;
         }
+        emit({ type: 'error', data: { message: '连不上宿主，请重新开始一次同步。' } });
+      };
+      const tick = async () => {
+        let snapshot: PollPayload;
+        let timeout = 0;
+        try {
+          snapshot = await Promise.race([
+            callTool<PollPayload>(client, 'zzz_poll_run', { runId, afterSeq: seq }),
+            new Promise<never>((_, reject) => {
+              timeout = window.setTimeout(() => reject(new Error(`拉取进度超时（${POLL_TIMEOUT_MS}ms）`)), POLL_TIMEOUT_MS);
+            }),
+          ]);
+        } catch (error) {
+          if (!alive) return;
+          failed(error);
+          return;
+        } finally {
+          window.clearTimeout(timeout);
+        }
         if (!alive) return;
+        failures = 0;
         onConnection?.('connected');
         for (const event of snapshot.events ?? []) {
           if (event.seq > seq) seq = event.seq;
-          onEvent({ type: event.type, data: event.data });
+          // `seq` 必须带回去：组件按 `data.seq` 去重，丢了就会重放同一批事件。
+          emit({ type: event.type, data: { ...event.data, seq: event.seq } });
         }
-        if (snapshot.status === 'ready') { onEvent({ type: 'done', data: {} }); return; }
-        if (snapshot.status === 'failed') { onEvent({ type: 'error', data: { message: snapshot.error || '同步失败，请重新开始' } }); return; }
-        if (snapshot.status === 'cancelled') { onEvent({ type: 'cancelled', data: {} }); return; }
+        if (snapshot.status === 'ready') { emit({ type: 'done', data: {} }); return; }
+        if (snapshot.status === 'failed') { emit({ type: 'error', data: { message: snapshot.error || '同步失败，请重新开始' } }); return; }
+        if (snapshot.status === 'cancelled') { emit({ type: 'cancelled', data: {} }); return; }
         if (snapshot.status === 'missing') {
           // 档案过期或不存在：地址栏那条锚点已经没意义，抹掉再报错。
           writeHashRun(null);
-          onEvent({ type: 'error', data: { message: snapshot.error || '这次同步已结束，请重新开始' } });
+          emit({ type: 'error', data: { message: snapshot.error || '这次同步已结束，请重新开始' } });
           return;
         }
         schedule();

@@ -68,6 +68,36 @@ const AVATAR_HOST = /^https:\/\/[a-z0-9.-]+\.(?:mihoyo|miyoushe|hoyoverse)\.com\
 const MIYOUSHE_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 /** 二维码有效期估计，事件 TTL 与本地过期判断共用。 */
 const QR_TTL_MS = 120_000;
+/**
+ * 二维码轮询里「过一会儿再查就好」的上游失败码。
+ *
+ * -3503 =「请求失败，当前设备或网络环境存在风险」（实测，同一张码换个设备轮询就能复现）。
+ * 云端 FaaS 的出口是机房 IP，passport 的这类风控会随机命中；以前这里**一次失败就整次登录抛错**，
+ * 表现是「二维码刚生成两三秒就变黑、倒计时还在走」——用户根本没机会扫。
+ *
+ * -3501（二维码已失效）**不在此列**：那是终态，重试只是拖时间。
+ */
+const TRANSIENT_STATUS_RETCODE = new Set([-3503]);
+/** 连续这么多次「可重试的失败」才认输（按 2 秒一轮约 20 秒）。 */
+const MAX_TRANSIENT_STATUS_ERRORS = 10;
+/** 日志里只放错误码与文案，不放 ticket/cookie。 */
+const describeStatusError = error => (error?.retcode !== undefined
+  ? `${error.message}（retcode=${error.retcode}）` : (error?.message || '网络异常'));
+/**
+ * 这一次轮询失败值不值得再来一轮。
+ *
+ * 只认「过一会儿会好」的几类：风控 -3503、5xx/429、空返回体（中间层截断）、
+ * fetch 直接抛的原始网络异常。其余非零 retcode（如 -3501 二维码已失效）是终态，
+ * 重试只会让用户白等。
+ */
+const retryableStatusError = error => {
+  if (!(error instanceof SdkError)) return true;
+  if (error.code === 'ABORTED') return false;
+  if (error.code === 'INVALID_RESPONSE') return true;
+  if (error.code === 'HTTP_ERROR') return error.httpStatus === 429 || (error.httpStatus ?? 0) >= 500;
+  if (error.code === 'UPSTREAM_ERROR') return TRANSIENT_STATUS_RETCODE.has(error.retcode);
+  return false;
+};
 
 /*
  * 逆向得来的请求头。**改任何一个之前先读文件头**：这些值错了不会报「参数错误」，
@@ -213,26 +243,44 @@ export async function loginWithQr({
   const expiresAt = now() + QR_TTL_MS;
   let expired = false;
   let lastStatus = null;
+  let transient = 0;
   while (now() < deadline) {
     throwIfAborted(signal);
     if (!expired && now() >= expiresAt) { expired = true; await progress('expired'); }
-    const res = await fetchImpl(`${PASSPORT}/queryQRLoginStatus`, {
-      method: 'POST',
-      headers: { ...PASSPORT_HEADERS, 'x-rpc-device_id': DEVICE_ID },
-      body: JSON.stringify({ ticket }),
-    });
-
     /*
-     * ★★ 坑②：token 只在「第一次 Confirmed」的这次响应里。
-     * 所以 set-cookie 必须在这个分支里当场摘走，不能等下一轮、也不能靠再查一次补。
+     * 这一段只管「这一次轮询拿没拿到可用的响应体」。风控/抖动属于可重试，
+     * 把码作废才是错的；真正的终态（未知状态、Confirmed 却没 cookie）在下面判定，
+     * 故意留在 try 外面，免得被当成抖动重试掉。
      */
-    if (res.ok === false) throw new SdkError('HTTP_ERROR', '查询登录态 HTTP 失败', { stage: 'login', httpStatus: res.status, endpoint: 'queryQRLoginStatus' });
-    const setCookies = getSetCookies(res);
-    const body = await res.json().catch(cause => { if (cause instanceof SdkError) throw cause; return null; });
-    if (!body || body.retcode !== 0) {
-      throw new SdkError(body?.retcode ? 'UPSTREAM_ERROR' : 'INVALID_RESPONSE', '查询登录态失败',
-        { stage: 'login', retcode: body?.retcode, endpoint: 'queryQRLoginStatus' });
+    let body = null;
+    let setCookies = [];
+    try {
+      const res = await fetchImpl(`${PASSPORT}/queryQRLoginStatus`, {
+        method: 'POST',
+        headers: { ...PASSPORT_HEADERS, 'x-rpc-device_id': DEVICE_ID },
+        body: JSON.stringify({ ticket }),
+      });
+      /*
+       * ★★ 坑②：token 只在「第一次 Confirmed」的这次响应里。
+       * 所以 set-cookie 必须在这个分支里当场摘走，不能等下一轮、也不能靠再查一次补。
+       */
+      if (res.ok === false) throw new SdkError('HTTP_ERROR', '查询登录态 HTTP 失败', { stage: 'login', httpStatus: res.status, endpoint: 'queryQRLoginStatus' });
+      setCookies = getSetCookies(res);
+      body = await res.json().catch(cause => { if (cause instanceof SdkError) throw cause; return null; });
+      if (!body || body.retcode !== 0) {
+        throw new SdkError(body?.retcode ? 'UPSTREAM_ERROR' : 'INVALID_RESPONSE', '查询登录态失败',
+          { stage: 'login', retcode: body?.retcode, endpoint: 'queryQRLoginStatus' });
+      }
+    } catch (error) {
+      if (!retryableStatusError(error)) throw error;
+      transient += 1;
+      if (transient >= MAX_TRANSIENT_STATUS_ERRORS) throw error;
+      // 只记第一条：连续失败时把日志刷满没有额外信息。
+      if (transient === 1) log(`查询登录态失败：${describeStatusError(error)}，继续等待扫码…`);
+      await sleep(pollMs);
+      continue;
     }
+    transient = 0;
 
     const status = body.data?.status;
     if (status !== lastStatus) {
