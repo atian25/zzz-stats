@@ -90,6 +90,11 @@ function projectEvent(event) {
   } else if (event.type === 'account') {
     data.nickname = safeText(d.nickname);
     data.uid = safeText(d.uid);
+    /*
+     * 头像是米游社账号域给的，最终会变成 `<img src>`：
+     * 只放行米哈游自家 CDN 的 https 地址，其余一律丢弃（防上游把它改成追踪像素）。
+     */
+    data.avatar = typeof d.avatar === 'string' && /^https:\/\/[a-z0-9.-]+\.(?:mihoyo|miyoushe|hoyoverse)\.com\//i.test(d.avatar) ? d.avatar : undefined;
   } else if (event.type === 'log') data.text = safeText(d.text);
   else if (event.type === 'error') data.message = safeText(d.message, '采集失败，请重新开始');
   else if (event.type === 'cancelled') data.reason = safeText(d.reason, '已取消');
@@ -122,14 +127,11 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
   const [agentIndex, setAgentIndex] = useState(0);
   /*
    * 自动轮播：默认每 5 秒换一位，让「每次看到的人」有变化。
-   * 用户手动点过圆点就停下——那是他的选择，不该被抢走。
-   * 鼠标停在邀请条上时也暂停，避免读文案读到一半被换掉。
+   * 用户点过随机图标就停下——那是他的选择，不该被抢走。
+   * 鼠标停在卡片上时也暂停，避免读文案读到一半被换掉。
    */
   const [manual, setManual] = useState(false);
   const [hovered, setHovered] = useState(false);
-  const go = delta => setAgentIndex(i => (i + delta + agents.length) % agents.length);
-  /* 装饰点：每侧 3 个，第 0 个是「靠近当前」的那颗，略亮一点 */
-  const dots = [0, 1, 2].map(k => k);
   /** 随机通讯：从当前这位之外随机挑一位，避免点了没反应（原地不动）。 */
   const shuffle = () => {
     setManual(true);
@@ -164,41 +166,168 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
     const m = /(\d+)\s*条/.exec(String(e.data?.label ?? ''));
     return m ? Math.max(n, Number(m[1])) : n;
   }, 0);
+  /*
+   * 双人通讯档案的四态：idle / connecting / syncing / linked，与 phase 一一对应。
+   * 状态只用图形与颜色表达（头像 / 二维码 / 连线），不再写 AWAITING LINK 这类辅助标签。
+   */
+  const scanning = phase === 'scanning';
+  const syncing = phase === 'syncing';
+  const linked = phase === 'unlocked';
+  const duoState = scanning ? 'connecting' : syncing ? 'syncing' : linked ? 'linked' : 'idle';
+  /* 随机通讯只在「人已经在这里」的两态可用；扫码/同步期间不换人（那是当前这位的对话）。 */
+  const canShuffle = agents.length > 1 && (phase === 'idle' || phase === 'unlocked');
+  /*
+   * 右侧绳匠身份：昵称优先取接口返回的 account，其次取报表 meta；
+   * 都拿不到就显示「绳匠」——**不虚构身份**。称号/UID 不在卡片里重复（下方档案已有）。
+   */
+  const meName = safeText(account?.nickname, '') || safeText(archive?.meta?.nickname, '') || '绳匠';
+  const meAvatar = typeof account?.avatar === 'string' && /^https?:\/\//.test(account.avatar) ? account.avatar : '';
+  /*
+   * 扫码态文案：邀请语与收尾句按代理人性格适配（`agents.json` 的 invite），
+   * 中间那句授权指引是**功能性的**，固定写「米游社 App」——这是这条采集链路
+   * 唯一支持的授权方式，不写「请使用对应客户端」这种猜谜指引。
+   */
+  const invite = {
+    greeting: safeText(agent.invite?.greeting, '绳匠，来与我建立通讯吧！'),
+    lines: [
+      '请使用米游社 App 扫描二维码，确认授权。',
+      safeText(agent.invite?.line, '下一场调频，就等你入场啦。'),
+    ],
+  };
+  const qrSeconds = Number.isFinite(countdown) ? Math.max(0, Math.ceil(countdown)) : null;
+  const qrExpired = qrSeconds !== null && qrSeconds <= 0;
   return <section className="zzz-login zzz-login-panel" data-testid="login-panel" data-phase={phase}>
     <div className="zzz-login-intro">
-      {/*
-       * Landing：左边是代理人发来的通讯，右边是立绘。
-       * 文案只讲「我们还记得那次相遇」，不介绍功能——功能由下面的档案预览自己说。
-       */}
-      {/*
-       * 邀请区：头像 + 文案 + CTA 在同一条横栏里，不再分成独立方块。
-       * 三个元素像「一个代理人递来的邀请」，而不是三个组件拼在一起。
-       */}
-      <div className="zzz-login-hero">
-        {/*
-         * 标题分三级：品牌行 → 页面主题（最大）→ 代理人问候（在邀请条里）。
-         * 问候语下放到邀请条，因为它随代理人变；标题固定不变，读起来更像活动主视觉。
-         */}
+      <div className="zzz-login-hero" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
         <p className="zzz-login-eyebrow">ZENLESS ZONE ZERO</p>
         <h1>绳匠专属调频档案</h1>
-        <div className="zzz-login-invite" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
-          {/* 内层收窄：方框本身与下方内容同宽，只有里面三块聚在中间 */}
-          <div className="zzz-login-invite-inner">
+        {/*
+         * 双人通讯档案：**左代理人 / 中连接 / 右绳匠**，四态共用同一副骨架。
+         * 变化只发生在右格（关联入口 → 二维码 → 绳匠头像）与中间连接状态，
+         * 左右两个人始终在原位——早先「头像从中间挪到左边」的跳位不要回来。
+         */}
+        <div className="zzz-login-duo" data-phase={phase} data-state={duoState}>
           {/*
-           * key 挂在**容器**上，不是 img 上：key 只在自己那一层被比较，
-           * 挂在子元素上时父 div 被复用，动画根本不会重播（切换看着是硬跳）。
+           * 紧凑三列：左代理人 / 中问候 / 右绳匠。
+           * 左右两列是**同一副 Grid 行轨道**（第一行都是 `--duo-slot` 的头像轨），
+           * 所以头像中心、名字基线在四态里始终对齐；不要退回两列各自垂直居中。
+           * 卡片高度完全由内容决定，不设 min-height / 固定高度。
            */}
-          {agents.length > 0 && <div className="zzz-login-invite-agent" key={agent.name}>
-            <img className="zzz-login-agent" src={agent.icon} alt={`代理人${agent.name}`} width="96" height="96" decoding="async"/>
-            <span className="zzz-login-agent-name">{agent.name}</span>
-          </div>}
+          <div className="zzz-login-duo-main">
+            {/* 左：代理人头像 + 名字（只有这两样） */}
+            <div className="zzz-login-duo-person" data-side="agent" key={`agent-${agent.name}`}>
+              {agents.length > 0 && <img className="zzz-login-duo-avatar" src={agent.icon} alt={`代理人${agent.name}`} width="128" height="128" decoding="async"/>}
+              <span className="zzz-login-duo-name">{agent.name}</span>
+            </div>
+
+            {/*
+             * 中：完整问候语，整体左对齐、紧贴左侧代理人——读起来才是「她在跟你说话」。
+             * 未关联三行（主题色问候 / 灰正文 / 黄色寄语），已关联只留一句寄语；
+             * 连线不插进文案里，统一放在整段问候下方（见下面的 bridge）。
+             */}
+            <div className="zzz-login-duo-center">
+              {syncing ? <div className="zzz-login-duo-copy" key="sync" aria-live="polite">
+                <p className="zzz-login-duo-greeting" style={agent.theme ? { color: agent.theme } : undefined}>{syncHead}</p>
+                <p className="zzz-login-duo-line">{syncBody}</p>
+              </div> : scanning ? <div className="zzz-login-duo-copy" key={`invite-${agent.name}`} aria-live="polite">
+                <p className="zzz-login-duo-greeting" style={agent.theme ? { color: agent.theme } : undefined}>{invite.greeting}</p>
+                <p className="zzz-login-duo-line">{invite.lines[0]}</p>
+              </div> : <div className="zzz-login-duo-copy" key={`copy-${agent.name}`} aria-live="polite">
+                <p className="zzz-login-duo-greeting" style={agent.theme ? { color: agent.theme } : undefined}>
+                  {linked ? (agent.lines.at(-1) ?? agent.greeting) : agent.greeting}
+                </p>
+                {!linked && agent.lines.slice(0, -1).map((line, i) => <p key={i} className="zzz-login-duo-line">{line}</p>)}
+                {!linked && agent.lines.length > 0 && <p className="zzz-login-duo-line zzz-login-highlight">{agent.lines.at(-1)}</p>}
+              </div>}
+
+              {/*
+               * 通讯连线属于「中间这段对话」：左虚线 — Shuffle — 右虚线。
+               * 它跟着问候语一起垂直居中，随机图标正好落在整张卡片的中轴上，
+               * 也是页面里唯一的随机切换入口（卡片外那套轮播控件已删除）。
+               */}
+              <div className="zzz-login-duo-bridge" data-state={duoState}>
+                <span className="zzz-login-duo-wire" aria-hidden="true"/>
+                <button className="zzz-login-duo-shuffle" data-testid="agent-shuffle" type="button" title="随机通讯" aria-label="随机通讯" onClick={shuffle} disabled={!canShuffle}>
+                  <svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 4.8h2.4c.9 0 1.5.5 2 1.1l2.4 4.2c.4.6 1.1 1.1 2 1.1H14"/><path d="M2 11.2h2.4c.9 0 1.5-.5 2-1.1"/><path d="M9.6 5.9c.4-.6 1.1-1.1 2-1.1H14"/><path d="m12.2 2.6 1.9 2.2-1.9 2.2M12.2 9l1.9 2.2-1.9 2.2"/></svg>
+                </button>
+                <span className="zzz-login-duo-wire" aria-hidden="true"/>
+              </div>
+            </div>
+
+            {/*
+             * 右：关联入口 / 二维码 / 绳匠。四态只换这一格的内容：
+             * 槽位永远在第一行（与左头像同一条轨道），名字永远在第二行，
+             * 下面的状态、取消、更新档案都只是往下加行，不会顶动头像和二维码。
+             */}
+            <div className="zzz-login-duo-right" data-state={duoState} data-testid={`duo-right-${duoState}`}>
+              {duoState === 'idle' && <>
+                <button className="zzz-login-duo-signin" data-testid="start-scan" type="button" onClick={onStart} disabled={busy || !onStart} aria-label="开启专属调频档案">
+                  <span className="zzz-login-duo-slot zzz-login-duo-slot-add" aria-hidden="true">
+                    <svg width="34" height="34" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="13" cy="11" r="5"/><path d="M4.5 26c0-4.8 3.8-8 8.5-8s8.5 3.2 8.5 8"/><path d="M25 8.5v6M22 11.5h6"/></svg>
+                  </span>
+                </button>
+                {/* 名字行也是可点的：整块关联区都能点，不额外放大按钮 */}
+                <button className="zzz-login-duo-name zzz-login-duo-cta" data-testid="start-label" type="button" onClick={onStart} disabled={busy || !onStart}>开启专属调频档案</button>
+              </>}
+
+              {duoState === 'connecting' && <>
+                {/* 二维码原位替换关联图标，不弹 Modal */}
+                <div className="zzz-login-duo-slot zzz-login-duo-slot-qr">
+                  <div className={`zzz-login-qrwrap${masked ? ' zzz-login-masked' : ''}`} data-testid="qr-wrap">
+                    {source
+                      ? <img className="zzz-login-qr" src={source} alt={masked ? '已停止使用的登录二维码' : '米游社登录二维码'} width="200" height="200"/>
+                      : <span className="zzz-login-spinner" aria-hidden="true"/>}
+                    {masked && <div className="zzz-login-mask" aria-hidden="true">{busy && <span className="zzz-login-spinner"/>}</div>}
+                  </div>
+                </div>
+                {/*
+                 * 二维码下方**只留一行**：有效期与「刷新 / 取消」两个图标并排。
+                 * 图标而不是文字：过期时三个文本按钮会把这一行挤到第二行（整页跟着跳）。
+                 * 这一行与左侧名字行同高，idle ↔ 扫码卡片高度不变。
+                 */}
+                <span className="zzz-login-duo-meta">
+                  <span className="zzz-login-duo-metatext" data-testid="qr-countdown">
+                    {qrSeconds === null ? '正在申请二维码…' : qrSeconds > 0
+                      ? <><span className="zzz-login-client">米游社 App</span> · 有效期 {fmtClock(qrSeconds)}</>
+                      : '二维码已过期'}
+                  </span>
+                  {qrExpired && <button className="zzz-login-duo-iconbtn" data-testid="reissue-qr" type="button" onClick={onReissue} disabled={!onReissue} title="刷新二维码" aria-label="刷新二维码">
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13.6 8a5.6 5.6 0 1 1-1.9-4.2"/><path d="M13.8 1.8v3.4h-3.4"/></svg>
+                  </button>}
+                  <button className="zzz-login-duo-iconbtn" data-testid="cancel-link" type="button" onClick={onClose} disabled={!onClose} title="取消通讯" aria-label="取消通讯">
+                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+                  </button>
+                </span>
+              </>}
+
+              {(duoState === 'syncing' || duoState === 'linked') && <>
+                {/*
+                 * 绳匠头像槽：头像来自米游社账号域（Node 登录时 best-effort 取），
+                 * 拿不到就用昵称首字当徽记，不要留一个空的人形圈。
+                 */}
+                <span className="zzz-login-duo-slot zzz-login-duo-slot-me" aria-hidden="true">
+                  {meAvatar
+                    ? <img src={meAvatar} alt="" width="96" height="96"/>
+                    : duoState === 'linked'
+                      ? <span className="zzz-login-duo-initial">{meName.slice(0, 1)}</span>
+                      : <svg width="38" height="38" viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="20" cy="15" r="6.4"/><path d="M8 34c0-6.4 5.4-10.8 12-10.8S32 27.6 32 34"/></svg>}
+                </span>
+                {/* 「更新档案」跟在名字后面，不压头像、也不占额外一行 */}
+                <span className="zzz-login-duo-namerow">
+                  <span className="zzz-login-duo-name" data-testid="duo-nick">{meName}</span>
+                  {duoState === 'linked' && <button className="zzz-login-duo-badge" data-testid="update-report" type="button" onClick={onStart} disabled={busy || !onStart} title="更新档案" aria-label="更新档案">
+                    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13.6 8a5.6 5.6 0 1 1-1.9-4.2"/><path d="M13.8 1.8v3.4h-3.4"/></svg>
+                  </button>}
+                </span>
+              </>}
+            </div>
+          </div>
+
           {/*
-           * 同步中（phase==='syncing'）：同一个卡片换成进度。
-           * 不新开弹窗、不换代理人——「陪你找回回忆」这件事由同一位代理人做完。
+           * 同步进度条贴在卡片底部：文案与连线都在中间列里了，
+           * 这里只留「读到哪了」的客观进度，不再重复一遍阶段文字。
            */}
-          {phase === 'syncing' ? <div className="zzz-login-invite-copy" key="sync" aria-live="polite">
-            <p className="zzz-login-invite-greeting" style={agent.theme ? { color: agent.theme } : undefined}>{syncHead}</p>
-            <p className="zzz-login-invite-line">{syncBody}</p>
+          {syncing && <div className="zzz-login-duo-sync">
             <div className="zzz-login-syncbar" role="progressbar" data-testid="sync-bar"
                  aria-valuetext={`${syncBody} 已读取 ${syncCount} 条`}>
               <i className={`zzz-login-syncbar-fill${syncCount ? '' : ' zzz-login-syncbar-wait'}`}/>
@@ -207,61 +336,16 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
               <span className="zzz-login-syncstage">{syncStage}</span>
               <span className="zzz-login-syncnum">{syncCount ? `已读取 ${syncCount} 条调频记录` : '正在建立连接'}</span>
             </p>
-          </div> : <div className="zzz-login-invite-copy" key={`copy-${agent.name}`} aria-live="polite">
-            {/* 每个角色有自己的问候语，不只是换名字 */}
-            {/* 问候语用该代理人的专属主题色：他是这张卡片里最显眼的字，也是主动开口的人 */}
-            <p className="zzz-login-invite-greeting" style={agent.theme ? { color: agent.theme } : undefined}>{agent.greeting}</p>
-            {agent.lines.map((line, i) => <p key={i} className={`zzz-login-invite-line${i === agent.lines.length - 1 ? ' zzz-login-highlight' : ''}`}>{line}</p>)}
           </div>}
-          {/*
-           * CTA 是这张卡片唯一随状态变化的元素：
-           * idle 扫码图标 / 已解锁换成 Refresh 图标与「更新」文案 / 同步中整块隐藏。
-           * 尺寸、位置、黄色实体样式一律不变，完成态与初始态长得一样。
-           */}
-          {phase === 'syncing' ? <div className="zzz-login-invite-actions">
-            <span className={`zzz-login-syncspin${busy ? ' zzz-login-syncspin-on' : ''}`} aria-hidden="true">
-              <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M13 3.2v4M13 18.8v4M22.8 13h-4M7.2 13h-4M19.9 6.1l-2.8 2.8M8.9 17.1l-2.8 2.8M19.9 19.9l-2.8-2.8M8.9 8.9 6.1 6.1"/></svg>
-            </span>
-          </div> : <div className="zzz-login-invite-actions">
-            <button className="zzz-login-button zzz-login-primary" data-testid={phase === 'unlocked' ? 'update-report' : 'start-scan'} type="button" onClick={onStart} disabled={busy || !onStart}>
-              {phase === 'unlocked'
-                ? <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13.6 8a5.6 5.6 0 1 1-1.9-4.2"/><path d="M13.8 1.8v3.4h-3.4"/></svg>
-                : <svg className="zzz-login-scan-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M2.4 5.6V3.6a1.2 1.2 0 0 1 1.2-1.2h2M10.4 2.4h2a1.2 1.2 0 0 1 1.2 1.2v2M13.6 10.4v2a1.2 1.2 0 0 1-1.2 1.2h-2M5.6 13.6h-2a1.2 1.2 0 0 1-1.2-1.2v-2"/><rect x="6.1" y="6.1" width="3.8" height="3.8" rx=".9"/></svg>}
-              {phase === 'unlocked' ? '更新我的调频档案' : '开启我的调频档案'}
-            </button>
-          </div>}
-          </div>
         </div>
-        {/*
-         * 轮播控件：‹ 圆点 ● ● [随机] ● ● 圆点 ›
-         *
-         * 圆点**纯装饰**：不可点击、不区分当前位、切完恢复灰色。
-         * 这里不是分页器，是「一个可以一直翻下去的代理人调频」——
-         * 只用左右箭头与中间的随机按钮做入口，交互语义更单一。
-         */}
-        {agents.length > 1 && phase !== 'syncing' && <div className="zzz-login-nav">
-          <button className="zzz-login-arrow" type="button" data-testid="agent-prev" aria-label="上一位代理人"
-            onClick={() => { setManual(true); go(-1); }}>‹</button>
-          <div className="zzz-login-dots" aria-hidden="true">
-            {dots.map((k, i) => <span key={i} className={`zzz-login-dot${k === 0 ? ' zzz-login-dot-near' : ''}`}/>)}
-          </div>
-          <button className="zzz-login-shuffle" type="button" data-testid="agent-shuffle" aria-label="随机通讯" onClick={shuffle}>
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 4.8h2.4c.9 0 1.5.5 2 1.1l2.4 4.2c.4.6 1.1 1.1 2 1.1H14"/><path d="M2 11.2h2.4c.9 0 1.5-.5 2-1.1"/><path d="M9.6 5.9c.4-.6 1.1-1.1 2-1.1H14"/><path d="m12.2 2.6 1.9 2.2-1.9 2.2M12.2 9l1.9 2.2-1.9 2.2"/></svg>
-          </button>
-          <div className="zzz-login-dots" aria-hidden="true">
-            {dots.map((k, i) => <span key={i} className={`zzz-login-dot${k === 0 ? ' zzz-login-dot-near' : ''}`}/>)}
-          </div>
-          <button className="zzz-login-arrow" type="button" data-testid="agent-next" aria-label="下一位代理人"
-            onClick={() => { setManual(true); go(1); }}>›</button>
-        </div>}
+
       </div>
       <section className="zzz-login-archive" data-testid="archive">
         <header className="zzz-login-archive-head">
           <h2>那些与你相遇的瞬间</h2>
           {/*
-           * 未解锁：两个示例标签（切换看不同运气）。
-           * 已解锁：换成「分享档案」，示例标签整个去掉——此时下面是他自己的数据，
-           * 再挂两个「示例」标签会让人以为能切回假数据。
+           * 未解锁：示例标签 + 切换。
+           * 已解锁：换成「分享档案」——此时下面是他自己的数据，示例标签整个去掉。
            */}
           {archive
             ? <button className="zzz-login-share" type="button" data-testid="share-report" onClick={onShare}>
@@ -269,6 +353,7 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
                 分享档案
               </button>
             : <div className="zzz-login-archive-tabs" role="tablist" aria-label="切换示例档案">
+                <span className="zzz-login-archive-tag" aria-hidden="true">示例档案</span>
                 {DEMO.map((d, i) => <button
                   key={d.key}
                   type="button"
@@ -301,73 +386,6 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
               : null}
       </section>
     </div>
-    {/* 扫码浮窗叠加在 Landing 之上：背景保留，关闭后原地回到宣传页。 */}
-    {phase === 'scanning' && <>
-      {/*
-       * 扫码/进度以**浮窗**呈现，盖在 Landing 之上：背景仍看得见，不像跳到另一个页面。
-       */}
-      <div className="zzz-login-dialog-backdrop" role="presentation" onClick={undefined}/>
-      <div className="zzz-login-dialog" role="dialog" aria-modal="true" aria-label="扫码同步调频记录">
-        <div className="zzz-login-dialog-body">
-          <header className="zzz-login-heading">
-            <div className="zzz-login-heading-text">
-              <p className="zzz-login-dialog-tag">SIGNAL LINK<span className="zzz-login-dialog-tag-cn">/ 绳网通讯</span></p>
-              <h2>法厄同大人，请建立通讯！</h2>
-            </div>
-            {/*
-             * 只留下方的「重新建立通讯」作为刷新入口——头部再放一个「重新开始」
-             * 语义重复，用户分不清该点哪个。这里保留纯粹的关闭。
-             */}
-            <div className="zzz-login-dialog-tools">
-              <button className="zzz-login-dialog-close" type="button" onClick={onClose} disabled={!onClose} aria-label="关闭">×</button>
-            </div>
-          </header>
-          <div className={`zzz-login-dialog-main${source ? '' : ' zzz-login-dialog-waiting'}`}>
-            {source ? <div className="zzz-login-qrbox" data-testid="qr-box">
-              <div className={`zzz-login-qrwrap${masked ? ' zzz-login-masked' : ''}`} data-testid="qr-wrap">
-                <img className="zzz-login-qr" src={source} alt={masked ? '已停止使用的登录二维码' : '米游社登录二维码'} width="320" height="320"/>
-                {/*
-                 * 遮罩只做「这张码已不用」的视觉失效，不再写状态文案：
-                 * 下方状态行已经说了同一句话，两处都写就是同一行字出现两遍。
-                 */}
-                {masked && <div className="zzz-login-mask" aria-hidden="true">
-                  {busy && <span className="zzz-login-spinner"/>}
-                </div>}
-              </div>
-              {/* 失败时即使二维码已遮住，也要给一个重试入口，否则用户只能关窗重来 */}
-              {(!masked || message) && <>
-                {!masked && <p className="zzz-login-scan-hint">请使用米游社 App 扫码授权，同步你的调频记录</p>}
-                {!masked && Number.isFinite(countdown) && <p className={`zzz-login-countdown${countdown <= 0 ? ' zzz-login-expired' : ''}`} data-testid="qr-countdown">
-                  {countdown > 0 ? `信号有效期 · ${fmtClock(Math.ceil(countdown))}` : EXPIRED_TEXT}
-                </p>}
-                <button className="zzz-login-button zzz-login-ghost" type="button" onClick={onReissue} disabled={!onReissue}>重新建立通讯</button>
-              </>}
-            </div> : <div className="zzz-login-dialog-pending">
-              <span className="zzz-login-spinner" aria-hidden="true"/>
-            </div>}
-            {/*
-             * 只给一行「当前在做什么」+ 一条轻量信号条。
-             * 技术日志（哪个接口、耗时多少）属于开发调试信息，不面向普通用户。
-             */}
-            <div className="zzz-login-signal" data-testid="signal-status" aria-live="polite">
-              <span className={`zzz-login-wave${busy ? ' zzz-login-wave-on' : ''}`} aria-hidden="true"><i/><i/><i/></span>
-              {/*
-               * 登录成功后把账号显示出来：用户要知道「读到的是谁的数据」。
-               * 只显示昵称与 UID，凭据类字段一律不展示。
-               */}
-              <p>{account ? `${account.nickname || '已登录'}${account.uid ? ` · UID ${account.uid}` : ''}` : stageText(label)}</p>
-            </div>
-            {/*
-             * 这是**前端与本地服务**之间的 SSE 断了，通常一两秒自己恢复，
-             * 跟「你的二维码失效」「你的网络断了」都无关。
-             * 原来写「信号不稳定，正在重连」会被读成后者，这里讲清楚不影响扫码。
-             */}
-            {connection === 'reconnecting' && <p className="zzz-login-connection" role="status">通讯线路在重连，不影响你扫码</p>}
-            <p className="zzz-login-dialog-foot">别着急，我们一直都在。</p>
-          </div>
-        </div>
-      </div>
-    </>}
 
     {message && <p className="zzz-login-error" role="alert">失败：{message}</p>}
   </section>;
@@ -623,7 +641,7 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, d
         return { ...s, qr: { dataUrl: data.dataUrl, ttlMs: data.ttlMs, expiresAt: data.ttlMs ? issued + data.ttlMs : null },
                  masked: revealed ? s.masked : false, status: revealed ? s.status : '等待扫码' };
       });
-      else if (type === 'account') update(run, s => ({ ...s, phase: 'syncing', masked: true, status: '已登录并查到角色', account: { nickname: safeText(data.nickname), uid: safeText(data.uid) } }));
+      else if (type === 'account') update(run, s => ({ ...s, phase: 'syncing', masked: true, status: '已登录并查到角色', account: { nickname: safeText(data.nickname), uid: safeText(data.uid), avatar: data.avatar ?? null } }));
       else if (type === 'error') fail(data.message);
       else if (type === 'cancelled') {
         run.finished = true;

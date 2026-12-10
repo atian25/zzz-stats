@@ -10,7 +10,11 @@
       "icon": "agents/薇薇安.jpg",
       "weight": 1.2,
       "pinned": true,
-      "theme": "#b9a6ff"
+      "theme": "#b9a6ff",
+      "invite": {
+        "greeting": "法厄同大人，来与我建立通讯吧！",
+        "line": "别让下一场相遇，等太久哦。"
+      }
     },
     {
       "name": "叶瞬光",
@@ -21,7 +25,11 @@
       ],
       "icon": "agents/叶瞬光.jpg",
       "weight": 1.3,
-      "theme": "#ffd166"
+      "theme": "#ffd166",
+      "invite": {
+        "greeting": "绳匠，和我建立通讯吧！",
+        "line": "往后的回忆，也该一起记下来。"
+      }
     },
     {
       "name": "挽昼",
@@ -32,7 +40,11 @@
       ],
       "icon": "agents/挽昼.jpg",
       "weight": 1.1,
-      "theme": "#8fd4ff"
+      "theme": "#8fd4ff",
+      "invite": {
+        "greeting": "绳匠，让灯火为我们连上信号吧。",
+        "line": "灯亮着，路就不会断。"
+      }
     },
     {
       "name": "知更鸟",
@@ -43,7 +55,11 @@
       ],
       "icon": "agents/知更鸟.jpg",
       "weight": 1.2,
-      "theme": "#a6d8ff"
+      "theme": "#a6d8ff",
+      "invite": {
+        "greeting": "绳匠，来合奏这一场吧！",
+        "line": "第一个音符，就从扫码开始。"
+      }
     },
     {
       "name": "卡芙卡",
@@ -54,7 +70,11 @@
       ],
       "icon": "agents/卡芙卡.jpg",
       "weight": 1.3,
-      "theme": "#f0a6d8"
+      "theme": "#f0a6d8",
+      "invite": {
+        "greeting": "绳匠，听我说，扫一下码。",
+        "line": "命运已经替你按下了确认键。"
+      }
     },
     {
       "name": "南宫羽",
@@ -65,7 +85,11 @@
       ],
       "icon": "agents/南宫羽.jpg",
       "weight": 1.1,
-      "theme": "#ff9ec4"
+      "theme": "#ff9ec4",
+      "invite": {
+        "greeting": "绳匠，快接受我们的专属应援连线！",
+        "line": "妄想天使的频道，永远为你开着！"
+      }
     },
     {
       "name": "爱芮",
@@ -76,7 +100,11 @@
       ],
       "icon": "agents/爱芮.jpg",
       "weight": 1.2,
-      "theme": "#ffc2d1"
+      "theme": "#ffc2d1",
+      "invite": {
+        "greeting": "那个……绳匠，可以和我建立通讯吗？",
+        "line": "我、我会一直在这里等你的！"
+      }
     },
     {
       "name": "千夏",
@@ -87,7 +115,11 @@
       ],
       "icon": "agents/千夏.jpg",
       "weight": 1.1,
-      "theme": "#9fe6c8"
+      "theme": "#9fe6c8",
+      "invite": {
+        "greeting": "绳匠，忙完了就来连一下线吧。",
+        "line": "今天也有人在等你，别担心。"
+      }
     },
     {
       "name": "照",
@@ -98,7 +130,11 @@
       ],
       "icon": "agents/照.jpg",
       "weight": 1.0,
-      "theme": "#c9d4e8"
+      "theme": "#c9d4e8",
+      "invite": {
+        "greeting": "绳匠，确认一下我们的通讯协议吧。",
+        "line": "合作关系，从这一扫开始生效。"
+      }
     },
     {
       "name": "普罗米娅",
@@ -109,7 +145,11 @@
       ],
       "icon": "agents/普罗米娅.jpg",
       "weight": 1.1,
-      "theme": "#c7b3ff"
+      "theme": "#c7b3ff",
+      "invite": {
+        "greeting": "绳匠，把信号交给我吧。",
+        "line": "无论过去如何，我都会替你记着。"
+      }
     },
     {
       "name": "克拉蕾",
@@ -120,7 +160,11 @@
       ],
       "icon": "agents/克拉蕾.jpg",
       "weight": 1.0,
-      "theme": "#ffd9a0"
+      "theme": "#ffd9a0",
+      "invite": {
+        "greeting": "绳匠，来见证这份即将成形的收藏吧！",
+        "line": "真正的辉金，值得你亲眼一看。"
+      }
     },
     {
       "name": "洛克茜",
@@ -131,7 +175,11 @@
       ],
       "icon": "agents/洛克茜.jpg",
       "weight": 1.0,
-      "theme": "#e8c3a0"
+      "theme": "#e8c3a0",
+      "invite": {
+        "greeting": "欢迎回来，绳匠。请扫码确认授权。",
+        "line": "接下来的整理，由我为您效劳。"
+      }
     },
     {
       "name": "星见雅",
@@ -142,7 +190,11 @@
       ],
       "icon": "agents/星见雅.jpg",
       "weight": 1.0,
-      "theme": "#c3cfe6"
+      "theme": "#c3cfe6",
+      "invite": {
+        "greeting": "绳匠，这一扫，也是一场修行。",
+        "line": "静心，然后开始吧。"
+      }
     },
     {
       "name": "橘福福",
@@ -153,7 +205,11 @@
       ],
       "icon": "agents/橘福福.jpg",
       "weight": 1.1,
-      "theme": "#ffbe7a"
+      "theme": "#ffbe7a",
+      "invite": {
+        "greeting": "绳匠！快扫！本师姐等不及啦！",
+        "line": "有本师姐在，坏运气统统退散！"
+      }
     },
     {
       "name": "妮可",
@@ -164,7 +220,11 @@
       ],
       "icon": "agents/妮可.jpg",
       "weight": 1.0,
-      "theme": "#ffb3c7"
+      "theme": "#ffb3c7",
+      "invite": {
+        "greeting": "哟，绳匠！扫码入伙，稳赚不亏！",
+        "line": "狡兔屋的频道，可从不掉线。"
+      }
     },
     {
       "name": "耀嘉音",
@@ -175,7 +235,11 @@
       ],
       "icon": "agents/耀嘉音.jpg",
       "weight": 1.2,
-      "theme": "#ffe08a"
+      "theme": "#ffe08a",
+      "invite": {
+        "greeting": "绳匠，来与我建立通讯吧！",
+        "line": "下一场演出，就等你入场啦。"
+      }
     },
     {
       "name": "浮波柚叶",
@@ -186,7 +250,11 @@
       ],
       "icon": "agents/浮波柚叶.jpg",
       "weight": 1.1,
-      "theme": "#b8e986"
+      "theme": "#b8e986",
+      "invite": {
+        "greeting": "嘿嘿，绳匠，扫一下就有惊喜哦。",
+        "line": "这次，我们一起捉弄坏运气吧。"
+      }
     },
     {
       "name": "爱丽丝",
@@ -197,7 +265,11 @@
       ],
       "icon": "agents/爱丽丝.jpg",
       "weight": 1.0,
-      "theme": "#ffd6e8"
+      "theme": "#ffd6e8",
+      "invite": {
+        "greeting": "绳匠，请、请扫码和我连线……",
+        "line": "今后的每一次委托，也请让我陪着您。"
+      }
     },
     {
       "name": "艾莲",
@@ -208,7 +280,11 @@
       ],
       "icon": "agents/艾莲.jpg",
       "weight": 0.9,
-      "theme": "#a8c8f0"
+      "theme": "#a8c8f0",
+      "invite": {
+        "greeting": "啊……绳匠，扫个码吧，我等着。",
+        "line": "欧皇非酋都无所谓，快点就好。"
+      }
     },
     {
       "name": "比利",
@@ -219,7 +295,11 @@
       ],
       "icon": "agents/比利.jpg",
       "weight": 0.9,
-      "theme": "#ffcf6b"
+      "theme": "#ffcf6b",
+      "invite": {
+        "greeting": "绳匠！星徽骑士请求建立通讯！",
+        "line": "英雄的搭档，绝不允许掉线！"
+      }
     },
     {
       "name": "简·杜",
@@ -230,7 +310,11 @@
       ],
       "icon": "agents/简杜.jpg",
       "weight": 1.0,
-      "theme": "#f5b8d0"
+      "theme": "#f5b8d0",
+      "invite": {
+        "greeting": "哎呀，绳匠，扫一下就想起来了吧？",
+        "line": "毕竟，我就在这儿等你呢。"
+      }
     },
     {
       "name": "仪玄",
@@ -241,7 +325,11 @@
       ],
       "icon": "agents/仪玄.jpg",
       "weight": 1.2,
-      "theme": "#b5c9d9"
+      "theme": "#b5c9d9",
+      "invite": {
+        "greeting": "绳匠，缘分到了，扫吧。",
+        "line": "既然同行，便珍惜当下。"
+      }
     },
     {
       "name": "安比",
@@ -252,7 +340,11 @@
       ],
       "icon": "agents/安比.jpg",
       "weight": 0.9,
-      "theme": "#cfd8e8"
+      "theme": "#cfd8e8",
+      "invite": {
+        "greeting": "绳匠，按剧情，现在该扫码了。",
+        "line": "搭档还在，故事就不会断。"
+      }
     },
     {
       "name": "柏妮思",
@@ -263,7 +355,11 @@
       ],
       "icon": "agents/柏妮思.jpg",
       "weight": 1.0,
-      "theme": "#ffc98a"
+      "theme": "#ffc98a",
+      "invite": {
+        "greeting": "绳匠，来干一杯好运特调！",
+        "line": "通讯一连上，喜气就满杯。"
+      }
     }
   ]
 }
