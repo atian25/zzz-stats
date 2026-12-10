@@ -1,12 +1,18 @@
 {
   "name": "@atian25/zzz-stats-core-service",
   "version": "0.1.0",
-  "private": true,
+  "private": false,
   "type": "module",
   "description": "zzz-stats 采集运行内核：宿主无关的 run 编排、进度事件、登录态复用与 TTL 回收。",
   "engines": { "node": ">=22" },
   "exports": {
     ".": "./index.mjs"
   },
-  "files": ["index.mjs"]
+  "files": ["index.mjs", "README.md"],
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "keywords": ["zzz-stats", "zenless-zone-zero", "core-service", "orchestration"],
+  "license": "MIT"
 }

@@ -56,6 +56,9 @@
     },
     "packages/report-ui": {
       "package-name": "@atian25/zzz-stats-report"
+    },
+    "packages/core-service": {
+      "package-name": "@atian25/zzz-stats-core-service"
     }
   }
 }
