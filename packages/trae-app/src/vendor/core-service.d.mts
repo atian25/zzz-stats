@@ -16,6 +16,8 @@ export interface RunState {
   error: string | null;
   uid: string | null;
   nickname: string | null;
+  /** 米游社账号头像（米哈游 CDN 的 https 地址）；拿不到就是 null。 */
+  avatar: string | null;
   stages: string[];
 }
 

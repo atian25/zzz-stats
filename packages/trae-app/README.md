@@ -7,7 +7,7 @@
 
 | 关注点 | 从哪来 |
 | --- | --- |
-| 一次采集的编排（run 表、登录/取数、事件、TTL、脱敏） | `src/vendor/core-service.mjs`（复制自仓库 `packages/core-service/index.mjs`，那个包没发布到 npm，云端只能用 registry 上的包） |
+| 一次采集的编排（run 表、登录/取数、事件、TTL、脱敏） | `src/vendor/core-service.mjs`（**原样复制**自仓库 `packages/core-service/index.mjs`，那个包没发布到 npm，云端只能用 registry 上的包）。仓库里那份改了要重新 `cp` 一次并同步 `.d.mts`——漏同步的表现是「上游新增的事件字段（如绳匠头像）在 App 里永远是空的」，不报错 |
 | 登录与取数 | `@atian25/zzz-stats-sdk`（只用 `channel: 'node'`） |
 | 报表数据 | `@atian25/zzz-stats-report` 的 `computeReport` + CDN 图标解析器，见 `src/report.ts` |
 | 报表 UI | 报表包的完整流程组件 `ZzzStatsApp`（通讯卡 + 报表与本地服务同一套），见 `web/app.tsx` |
