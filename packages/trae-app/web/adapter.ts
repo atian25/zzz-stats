@@ -47,8 +47,7 @@ export async function callTool<T>(client: Client, name: string, args: Record<str
   return structured as T;
 }
 
-/** 读地址栏里的 runId：带 `#run=` 打开时用它把这条档案找回来。 */
-export function readHashRun(): string | null {
+/** 读地址栏里的 runId：带 `#run=` 打开时用它把这条档案找回来。 */export function readHashRun(): string | null {
   const matched = RUN_HASH.exec(window.location.hash || '');
   return matched ? matched[1] : null;
 }
@@ -175,4 +174,18 @@ export function createToolAdapter(client: Client): LoginAdapter {
       return data.report as unknown as Report;
     },
   };
+}
+
+/**
+ * 宿主不可用时的只读适配器。
+ *
+ * 这个页面同时是应用星球的公开入口：直接用链接打开时没有宿主桥，之前会整页变成
+ * 「连不上宿主」的错误卡，既看不到内容也截不出上架素材。落地页（代理人、
+ * 示例档案）本来就不依赖宿主，所以只把「真的去扫码」这一步拦下来。
+ */
+export function createPreviewAdapter(): LoginAdapter {
+  const unavailable = async (): Promise<never> => {
+    throw new Error('这是公开预览页：扫码采集请从 TRAE 的应用入口打开。');
+  };
+  return { start: unavailable, subscribe: () => () => {}, getReport: unavailable };
 }

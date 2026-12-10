@@ -36,7 +36,15 @@ for (const [id, text] of [['shell', appCss], ['report', reportCss]] as const) {
 
 const root = createRoot(host);
 let client: PageClient | null = null;
-const getClient = (): PageClient | null => client;
+/**
+ * 只有握手成功才把 client 交出去。
+ *
+ * 这个页面同时也是应用星球的公开入口：直接用链接打开没有宿主桥，拿到的 `app`
+ * 调什么都会失败。此时保持 `false`，页面渲染只读的公开预览（落地页 + 示例档案），
+ * 而不是整页换成「连不上宿主」。
+ */
+let hostReady = false;
+const getClient = (): PageClient | null => (hostReady ? client : null);
 
 const paint = (): void => {
   root.render(createElement(Root, { client: getClient }));
@@ -47,25 +55,18 @@ const app = mountApp<AppState>({
   state: stateSchema,
   render: paint,
   onError(error) {
-    const text = error instanceof Error ? error.message : String(error ?? '连接失败');
-    host.innerHTML = '';
-    const box = document.createElement('div');
-    box.className = 'zzz-shell';
-    const card = document.createElement('section');
-    card.className = 'zzz-card';
-    const line = document.createElement('p');
-    line.className = 'zzz-error';
-    line.textContent = `连不上宿主：${text}`;
-    card.appendChild(line);
-    box.appendChild(card);
-    host.appendChild(box);
+    hostReady = false;
+    // 控制台是宿主唯一的取证入口（`logs console` 能读到）。
+    console.warn('[zzz] 连不上宿主，改为公开预览', error);
+    paint();
   },
 });
 
 client = app as unknown as PageClient;
-// 先画一帧带 client 的：`Root` 只在拿到 client 之后才挂 `ZzzStatsApp`，
-// 否则首次握手期间会一直停在「正在连接宿主」。
 paint();
-void app.ready.catch(() => {
-  // 失败已经由 onError 呈现在页面上，这里只吞掉未处理的 rejection。
+void app.ready.then(() => {
+  hostReady = true;
+  paint();
+}).catch(() => {
+  // 失败已经由 onError 处理：页面停在公开预览，动作点击时再说明原因。
 });

@@ -10,14 +10,16 @@
 import { useMemo } from 'react';
 import { ZzzStatsApp } from '@atian25/zzz-stats-report';
 import type { LoginAgent, Report } from '@atian25/zzz-stats-report';
-import { createToolAdapter } from './adapter.js';
+import { createPreviewAdapter, createToolAdapter } from './adapter.js';
 import type { Client } from './adapter.js';
 import { agentPool, demoReports } from './demo.js';
 
 export function Root({ client }: { client: () => Client | null }) {
   const current = client();
-  const adapter = useMemo(() => (current ? createToolAdapter(current) : null), [current]);
-  if (!adapter) return <p className="zzz-hint">正在连接宿主…</p>;
+  const adapter = useMemo(
+    () => (current ? createToolAdapter(current) : createPreviewAdapter()),
+    [current],
+  );
   const demos = demoReports as unknown as Array<{ key: string; label: string; report: Report }>;
   return (
     <ZzzStatsApp
