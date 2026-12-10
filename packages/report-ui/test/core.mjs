@@ -61,14 +61,14 @@ export async function runCore() {
    * 内嵌只是把字节搬进 HTML（24 张头像 + 预览图会给首页加 400KB+）。
    * 这里断言地址形态，实际可达性由 server 的静态路由测试覆盖。
    */
-  const intro=loginHtml.match(/id="zzz-intro-image">([^<]+)<\/script>/);
-  assert.ok(intro,'intro image config must ship with the package');
-  assert.match(JSON.parse(intro[1]).src,/^\/assets\/intro\/sample\.jpg$/);
+  const demos=JSON.parse(loginHtml.match(/id="zzz-demo-images">([^<]+)<\/script>/)[1]);
+  assert.ok(demos.length>=2,'demo images must ship with the package');
+  assert.ok(demos.every(d=>d.label&&/^\/assets\/intro\/sample(-b)?\.jpg$/.test(d.src)),'demo image entries complete');
   const agents=JSON.parse(loginHtml.match(/id="zzz-agents">([^<]+)<\/script>/)[1]);
   assert.ok(agents.length>=10,`agent pool too small: ${agents.length}`);
   assert.ok(agents.every(a=>a.name&&a.greeting&&a.lines?.length>=2&&a.icon?.startsWith('/assets/intro/agents/')),'agent entries complete');
   assert.ok(agents.every(a=>!('image' in a)),'agent config must not carry image bytes');
-  assert.equal(buildLoginPage({introImage:false}).includes('id="zzz-intro-image"'),false,'introImage:false must omit it');
+  assert.equal(buildLoginPage({introImage:false}).includes('id="zzz-demo-images"'),false,'introImage:false must omit it');
   assert.equal(buildLoginPage({sampleReport:{meta:{nickname:'X'}}}).includes('id="zzz-sample-report"'),true,'sample report embeds');
   const built=buildReport({files,pageAssets:assets});assert.deepEqual(built.fatal,[]);assert.ok(built.html.includes('id="zzz-report-data"'));
   assert.equal(built.html.includes('/*__'),false);
