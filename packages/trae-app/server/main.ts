@@ -18,6 +18,8 @@ import {
 } from '../shared/schema.js';
 import type { AppState } from '../shared/schema.js';
 import * as runs from '../src/runs.js';
+// 由 `scripts/sync-assets.mjs` 生成：图标 PNG 的 base64，构建期内联（发布包不含 node_modules）。
+import { iconBytes } from '../src/vendor/icon-bytes.js';
 
 function subjectOf(context: { readonly subject?: string }): string {
   if (!context.subject) throw new Error('需要先登录 TRAE 账号：抽卡记录只对本人可见。');
@@ -46,36 +48,31 @@ export default defineApp({
     if (state.status === 'failed') return '上一次同步没有成功，可以重新发起。';
     return '还没有同步过调频记录。';
   },
-  ui: {
-    title: '绝区零调频档案',
-    /*
-     * 图标走米哈游 CDN，必须在资源 meta 里显式放行。
-     *
-     * 宿主给 MCP App 页面的 CSP 默认是 `img-src 'self' data: blob: <站点 origin>`
-     * （`@byted-trae/trae-app-runtime/mcp.js` 会把站点 origin 并进 resourceDomains），
-     * 米哈游的图标地址不在其中 —— 实测效果是柱状图顶上、代理人列表里全是破图。
-     *
-     * 报表包的 `icons` 默认就取 CDN（见 packages/report-ui/node/icons-cdn.mjs）：
-     * 抽卡接口每条记录自带永久图标地址，下载/内联只是让 report 白白大 1 MB。
-     * `'self'` 在这里不够用：页面资源跑在 `trae-mcp-app://` 沙箱里，不是站点 origin。
-     */
-    meta: {
-      ui: {
-        prefersBorder: true,
-        csp: {
-          connectDomains: [],
-          resourceDomains: [
-            'https://*.mihoyo.com',
-            'https://*.miyoushe.com',
-            'https://*.hoyoverse.com',
-          ],
-        },
-      },
-    },
-  },
+  ui: { title: '绝区零调频档案' },
   setup(runtime) {
     runs.startReaper();
     runtime.onClose(() => { void runs.dispose(); });
+  },
+  /*
+   * 图标同源路由：报表里的 `icons` 值是 `/icons/<dir>/<id>.png`，二进制由这里出。
+   *
+   * 为什么不直接让页面加载米哈游 CDN 的图标：宿主给 MCP App 页面的 CSP 只有
+   * `img-src 'self' data: blob: <站点 origin>`，CDN 会被整批拦成破图；
+   * 而想在 `ui.meta.ui.csp.resourceDomains` 里加白名单，会被客户的策略引擎判成
+   * `policy_denied`（`reason: load`），应用**直接打不开**——客户端日志实测过。
+   * 宿主默认白名单里本来就含站点 origin，所以走自己的路由最稳。
+   *
+   * `/icons/...` 能落到站点 origin，是因为 runtime 给 mcp-app.html 注入了 `<base href="<origin>/">`。
+   * 路径不拼文件：`dir` + 纯数字 `id` 直接查构建期内联的那张表，查不到就是 404。
+   */
+  routes(app) {
+    app.get('/icons/:dir/:file', (req, res) => {
+      const id = String(req.params.file ?? '').replace(/\.png$/, '');
+      const key = `${req.params.dir}/${id}`;
+      if (!Object.prototype.hasOwnProperty.call(iconBytes, key)) { res.status(404).end(); return; }
+      res.set('Cache-Control', 'public, max-age=31536000, immutable');
+      res.type('png').send(Buffer.from(iconBytes[key], 'base64'));
+    });
   },
   tools: {
     zzz_start_scan: {

@@ -65,11 +65,54 @@ function readFixture(dataset) {
   return files;
 }
 
+/*
+ * 图标 PNG → 构建期内联的 base64 表（`src/vendor/icon-bytes.ts`）。
+ *
+ * 发布包只有 `runtime/`，既没有 node_modules 也读不到报表包的 `assets/report/icons`，
+ * 所以图标只能在构建期变成代码，再由 `server/main.ts` 的 `/icons/<dir>/<id>.png` 路由吐出。
+ */
+const iconsDir = join(root, '..', 'report-ui', 'assets', 'report', 'icons');
+const iconFiles = {};
+for (const dir of ['avatars', 'items']) {
+  for (const name of readdirSync(join(iconsDir, dir))) {
+    const id = name.replace(/\.png$/, '');
+    // 与 `assertIconId` 同一条白名单：id 必须是纯数字，否则不进产物。
+    if (!name.endsWith('.png') || !/^\d{1,20}$/.test(id)) continue;
+    iconFiles[`${dir}/${id}`] = readFileSync(join(iconsDir, dir, name)).toString('base64');
+  }
+}
+writeFileSync(join(root, 'src', 'vendor', 'icon-bytes.ts'), [
+  '/**',
+  ' * 自动生成，别手改：`node scripts/sync-assets.mjs`。',
+  ' * 来源：`packages/report-ui/assets/report/icons/{avatars,items}/*.png`（base64）。',
+  ' * 内联理由：发布包不含 node_modules，运行时读不到报表包的 assets。',
+  ' */',
+  '',
+  `export const iconBytes: Record<string, string> = ${JSON.stringify(iconFiles)};`,
+  '',
+].join('\n'), 'utf8');
+console.log(`synced icons → src/vendor/icon-bytes.ts (${Object.keys(iconFiles).length} png)`);
+
 const demoReports = [];
 for (const item of SAMPLE_DATASETS) {
   const { report, fatal } = prepareReport({ files: readFixture(item.dataset), icons: 'cdn' });
   if (fatal.length) throw new Error(`fixtures/${item.dataset} 校验失败：${fatal.join('；')}`);
-  demoReports.push({ key: item.key, label: item.label, report });
+  demoReports.push({ key: item.key, label: item.label, report: withLocalIcons(report) });
+}
+
+/**
+ * 把 report 里的图标值换成本站点的同源路由。
+ *
+ * 宿主的 CSP 只放行 `'self' data: blob: <站点 origin>`，米哈游 CDN 会整批被拦成破图，
+ * 而声明 `ui.csp.resourceDomains` 又会被判 `policy_denied`（应用直接打不开）。
+ * 路由实现在 `server/main.ts`，二进制来自下面生成的 `icon-bytes.ts`。
+ */
+function withLocalIcons(report) {
+  const icons = {};
+  for (const key of Object.keys(report.icons ?? {})) {
+    if (iconFiles[key]) icons[key] = `/icons/${key}.png`;
+  }
+  return { ...report, icons };
 }
 
 const introDir = join(root, '..', 'report-ui', 'assets', 'intro');

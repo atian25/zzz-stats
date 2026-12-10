@@ -22,10 +22,15 @@
 扫码期间的事件（含二维码）仍只回给发起人，访客的轮询也不会写进他自己的账号状态。
 run 只在内存里保留 30 分钟，链接过期后提示重新同步。
 
-**图标要在资源 meta 里放行米哈游 CDN。** 页面资源跑在 `trae-mcp-app://` 沙箱里，宿主默认的
-`img-src` 只有 `'self' data: blob:` 加站点 origin，米哈游的图标地址一律被拦（症状是柱状图顶上
-全是破图）。`server/main.ts` 的 `ui.meta.ui.csp.resourceDomains` 就是声明它的地方，
-Runtime 会把站点 origin 并进去、客户端据此拼 CSP。
+**图标不能走米哈游 CDN，也不能去改宿主的 CSP。** 页面资源跑在 `trae-mcp-app://` 沙箱里，
+宿主默认 `img-src` 只有 `'self' data: blob: <站点 origin>`：CDN 图标会被整批拦成破图；
+而声明 `ui.meta.ui.csp.resourceDomains` 加白名单，会被客户的策略引擎判成
+**`policy_denied`（`reason: load`）——应用直接打不开**，客户端日志实测过（v9 事故）。
+现在的做法是**同源路由**：`scripts/sync-assets.mjs` 把 `report-ui/assets/report/icons` 的
+120 张 PNG 在构建期内联成 `src/vendor/icon-bytes.ts`，`server/main.ts` 的 `routes` 出
+`GET /icons/:dir/:id.png`（immutable 缓存，`dir` + 纯数字 `id` 查表，查不到 404），
+report 里的 `icons` 值就是 `/icons/<dir>/<id>.png`——能落到站点 origin 是因为 runtime 给
+`mcp-app.html` 注入了 `<base href="<origin>/">`。
 
 **二维码轮询在宿主侧带一层重试**（`src/runs.ts` 的 `resilientFetch`）。passport 对机房出口 IP
 会回 `retcode -3503`「当前设备或网络环境存在风险」，而 SDK 0.1.4 是一次失败就整次登录作废，

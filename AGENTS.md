@@ -411,12 +411,14 @@
   上游改了要重新 `cp` 一次并同步 `core-service.d.mts` 的 `RunState`。漏同步的症状是**静默丢字段**：
   上游加的 `avatar` 没进 App，`account` 事件里就没有头像，卡片退到昵称首字兜底，
   不报错、不告警。改上游事件字段时把这条当检查项。
-- **米哈游 CDN 的图标要在资源 meta 里放行**（`server/main.ts` 的
-  `ui.meta.ui.csp.resourceDomains`）。页面资源跑在 `trae-mcp-app://` 沙箱里，宿主默认
-  `img-src` 只有 `'self' data: blob: <站点 origin>`，报表图标会被整批拦成破图。
-  验证方式（不用真机）：本地 `PORT=xxxx node dist/server.mjs` 后走 MCP `resources/read`，
-  `_meta.ui.csp.resourceDomains` 里应当既有图标域名、也有 runtime 自动补的站点 origin，
-  并且 HTML 里有 `<base href="<origin>/">`。
+- **米哈游 CDN 的图标不能靠「声明 CSP」放行，必须走本站点同源路由。**
+  页面资源跑在 `trae-mcp-app://` 沙箱里，宿主默认 `img-src` 只有
+  `'self' data: blob: <站点 origin>`，CDN 图标会被整批拦成破图；但把域名写进
+  `ui.meta.ui.csp.resourceDomains` 会被客户端的策略引擎判成 **`policy_denied`（`reason: load`）**，
+  应用**直接打不开**（v9 事故，客户端 `renderer.log` 的 `[TraeApp runtime failed]` 有原文）。
+  现在的实现：`scripts/sync-assets.mjs` 把 120 张 PNG 构建期内联成 `src/vendor/icon-bytes.ts`，
+  `server/main.ts` 的 `routes` 出 `GET /icons/:dir/:id.png`，report 的 `icons` 值用同源相对路径
+  （靠 runtime 注入的 `<base href="<origin>/">` 落到站点 origin）。**别再把域名写回 meta。**
 - **二维码轮询的抖动不能作废整次登录**。passport 对机房出口 IP 会回 `retcode -3503`
   （「当前设备或网络环境存在风险」），`-3501` 才是二维码真失效。SDK 侧已按这个分层重试
   （`packages/sdk/login-node.mjs`）；App 还额外在 `src/runs.ts` 的 `resilientFetch` 里兜了一层，
