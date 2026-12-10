@@ -41,6 +41,8 @@ export interface LoginAgent {
   /** Image URL or data URL; the component never fetches anything else. */
   icon: string;
   theme?: string;
+  /** 扫码态文案：邀请语 + 收尾句，缺省时用通用邀请。 */
+  invite?: { greeting: string; line: string };
 }
 export interface LoginUrlState {
   read(): string;

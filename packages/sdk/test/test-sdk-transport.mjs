@@ -131,4 +131,17 @@ await test('browser 保留 600000ms 默认等待',async()=>{
 await test('刷新回调失败退订一次',async()=>{
  let unsub=0;await rejects(()=>login({channel:'browser',browser:{driver:browser({onEval:()=>null})},login:{input:{subscribeRefresh:()=>()=>{unsub++},takeRefreshRequest:()=>{throw Error('secret')}}},dependencies:{sleep:async()=>{}}}),'CALLBACK_FAILED');assert.equal(unsub,1);
 });
+await test('头像只放行米哈游 CDN 的 https 地址（它会变成 <img src>）',async()=>{
+ const { safeAvatar } = await import('../login-node.mjs');
+ assert.equal(safeAvatar('https://api-static.miyoushe.com/common/avatar.png'), 'https://api-static.miyoushe.com/common/avatar.png');
+ assert.equal(safeAvatar('http://api-static.miyoushe.com/x.png'), null);
+ assert.equal(safeAvatar('https://evil.example.com/pixel.png'), null);
+ assert.equal(safeAvatar('https://miyoushe.com.evil.example/x.png'), null);
+ assert.equal(safeAvatar(undefined), null);
+});
+await test('取不到账号头像时登录照常成功（装饰字段不冒泡）',async()=>{
+ const session = await login({channel:'node',login:{method:'qr',onQr:()=>{}},dependencies:{fetch:network(),now:()=>0,sleep:async()=>{}}});
+ assert.equal(session.avatar, null);
+ await session.close();
+});
 console.log(`结果：通过 ${pass} / 失败 ${fail}`);process.exitCode=fail?1:0;

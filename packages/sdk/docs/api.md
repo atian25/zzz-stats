@@ -151,6 +151,8 @@ type SessionBase = {
   accountId: string | null;
   readonly gameUid: string;
   nickname: string | null;
+  /** 米游社账号头像（米哈游 CDN 的 https 地址）；取不到就是 null，不影响登录 */
+  avatar: string | null;
   readonly region: Region;
   close(): Promise<void>;
 };

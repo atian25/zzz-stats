@@ -391,7 +391,8 @@ export function createRunService({
 
       run.uid = result.gameUid;
       run.nickname = result.nickname ?? null;
-      emit(run, 'account', { uid: run.uid, nickname: run.nickname });
+      run.avatar = result.avatar ?? null;
+      emit(run, 'account', { uid: run.uid, nickname: run.nickname, avatar: run.avatar });
 
       stage('构建报表');
       /*
@@ -491,6 +492,8 @@ export function createRunService({
         startedAt: now(),
         uid: null,
         nickname: null,
+        /** 米游社账号头像（米哈游 CDN 的 https 地址）；拿不到就是 null。 */
+        avatar: null,
         /** 宿主给的「这次浏览器会话」标识；null 表示没给，那就老老实实扫码。 */
         sessionId: typeof sessionId === 'string' && sessionId ? sessionId : null,
         /**
@@ -525,6 +528,7 @@ export function createRunService({
         error: run.error,
         uid: run.uid,
         nickname: run.nickname,
+        avatar: run.avatar,
         stages: run.events.filter((e) => e.type === 'stage').map((e) => e.data.label),
       };
     },

@@ -144,7 +144,7 @@ export async function login(options = {}) {
     const { loginByQrNode } = await import('./login-node.mjs');
     const result = await loginByQrNode({ ...deps, onQr, region, pollMs: config.pollMs, maxWaitMs: config.maxWaitMs });
     return makeSession({ channel, accountId: result.uid || null, gameUid: result.gameUid,
-      nickname: result.nickname, region, cookieHeader: result.cookieHeader });
+      nickname: result.nickname, avatar: result.avatar ?? null, region, cookieHeader: result.cookieHeader });
   }
   const { loginByQrBrowser } = await import('./login-browser.mjs');
   const host = region === 'prod_gf_cn' ? 'act.mihoyo.com' : 'act.hoyolab.com';
@@ -206,8 +206,8 @@ export async function collect(options = {}) {
   await deps.progress('completed');
   const files = new Map(result.files);
   files.delete('meta.json');
-  return { gameUid: session.gameUid, nickname: session.nickname ?? null, region: session.region,
-    files, summary: result.summary, meta: result.meta };
+  return { gameUid: session.gameUid, nickname: session.nickname ?? null, avatar: session.avatar ?? null,
+    region: session.region, files, summary: result.summary, meta: result.meta };
 }
 
 /** 完整流程；不接 cfg 或已有 session。 */

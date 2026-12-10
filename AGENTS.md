@@ -266,25 +266,56 @@
     **不要删**。遮罩验收时我断言的是 `btn.hidden`（属性）所以全绿，截图里按钮还亮着 ——
     **断言 `hidden` 之后的东西要测 `getComputedStyle().display` 或 `getBoundingClientRect().width`，
     不能测属性。**
-  - **扫码之后必须给二维码盖遮罩**（用户原话：「免得下面还在处理，上面还以为需要扫码」）。
+  - **扫码之后必须让二维码失效**（用户原话：「免得下面还在处理，上面还以为需要扫码」）。
     判据用**后端实际推的阶段名**，`app.js` 里 `PRESCAN_STAGES` 是白名单
-    （`申请二维码` / `二维码已生成，等待扫码`），**其余任何阶段一律当扫码之后**遮住。
+    （`申请二维码` / `二维码已生成，等待扫码`），**其余任何阶段一律当扫码之后**。
     做成白名单而不是黑名单：后端以后多推一个阶段名，黑名单会漏遮，
     白名单只会多遮一次（遮着远比让用户重复扫好）。
-    遮罩那一块同时做三件事：码 `blur + brightness + opacity`（视觉失效）、
-    遮罩上写当前在干什么（`aria-live`）、**藏掉「换一张二维码」与倒计时**（码已失效，
-    留着倒计时会让人以为还要再扫）。失败/取消时遮罩留在原地但**停掉转圈**（转圈＝仍在处理）。
-  - **首页示例图的高度按「视口高减非图部分」算，不许写死像素上限当唯一约束。**
-    `height: clamp(220px, calc(100vh - var(--intro-budget)), 520px)`。
-    用户真实场景是 **14 寸笔记本（视口高 780~900）**，早先 `min(66vh, 520px)` 在那里
-    溢出 211~246px，「开始扫码」按钮直接看不见。
-    改这个高度时必须连带三件事，少一件就会溢出或出现台阶：
-    ① `--intro-budget` 要等于「页面内边距 + 文字区 + 余量」的**实测值**，改了内边距就同步改它；
-    ② 内边距的媒体查询必须排在基础规则**之后**（同特异度后定义者胜，写前面等于没写）；
-    ③ 判据是「示例图高度随视口**单调不减**」，不是断点刚好落在临界值 —— 宽裕档断点取
-    `min-height: 1040px` 而不是 1031，否则 1030→1031 之间图会往回缩 9px。
-    `220px` 下限与 `520px` 上限都要留着：不留上限，2400 高的屏图会撑到 1950px 把文字挤出首屏。
-    验收要有**实测数字**（`scrollHeight`、按钮与 `.fineprint` 的底边），见 `report-rules.md` 第七轮。
+    新版入口是**双人通讯卡片**：扫码之后二维码直接换成绳匠头像，不再开弹窗；
+    失败时码留在原位但 `blur + brightness + opacity` 失效、**停掉转圈**（转圈＝仍在处理），
+    过期后原位出现「刷新二维码」。**不要把二维码弹窗加回来，也不要恢复底部整宽 CTA。**
+  - **入口是四态双人卡片：idle / connecting / syncing / linked（不再挂英文状态标签）。**
+    左代理人、中问候、右绳匠，**四态共用同一副骨架**，变化只发生在右格
+    （关联入口 → 二维码 → 绳匠头像）与连线状态；不要做「头像从中间挪到左侧」那种跳位。
+    **左右两列是同一副 Grid 行轨道**（`.zzz-login-duo-person` / `.zzz-login-duo-right`
+    的 `grid-template-rows: var(--duo-slot)` + 同一 `--duo-row-gap`）：头像中心对齐、
+    名字同一基线都是布局本身保证的，**不要退回两列各自垂直居中**——那样二维码或
+    文案长度一变就错位。`--duo-slot` 是唯一头像尺寸来源（idle 120 / linked 72，窄屏更低），
+    左右两列永远等宽（`1fr ... 1fr`），四态切换不横移。
+    **卡片高度完全由内容决定**：`min-height: 360px` 已经删掉（它让卡片下半截全空），
+    实测 idle 198 / scanning 261 / syncing 246 / linked 154，不要再加固定高度或占位容器。
+    删掉的冗余元素**不要加回来**：`代理人`/`开启专属调频档案`/`AWAITING LINK`/
+    `SIGNAL LINKED`、卡片外的轮播控件（箭头 + 圆点 + 独立随机按钮）。
+    唯一的随机入口是**连线正中央的 Shuffle 图标**（`.zzz-login-duo-shuffle`，
+    黄色无背景无边框，`title="随机通讯"`）；扫码与同步期间它 disabled（不换人）。
+    **连线长在中间列里**（`.zzz-login-duo-center` 里 copy 在上、bridge 在下），文案永远
+    压在连线上方；未关联灰虚线、扫码/同步金色流动、已关联金色实线（低亮度）。
+    **扫码态右侧只有两行：二维码 + 一行 meta**（`米游社 App · 有效期 mm:ss` 后面跟两个 **图标**
+    按钮：刷新 / 取消）。**操作必须是图标，不能是文字按钮**——过期时多出一个「刷新二维码」
+    文本会把这一行挤成两行，卡片跟着长高、整页跳一下（用户原话「刷新时间出来后，
+    取消扫码还是换行了」）。这一行与左侧名字行同高，idle ↔ 扫码卡片高度保持 198
+    （`login-browser.mjs` 有 `idle→scanning keeps the card height` 与
+    `expired QR meta stays on one line` 两条断言）。
+    同步进度条（`sync-bar`）才贴卡片底部；
+    **「更新档案」是贴在绳匠头像右下角的小图标**（`.zzz-login-duo-badge`，22×22 圆形，
+    `title`/`aria-label` 都是「更新档案」），**不要再变回名字下方的文字链接**——它会把卡片顶高一行。
+    **绳匠头像来自米游社 BBS 资料接口**（`bbs-api.miyoushe.com/user/wapi/getUserFullInfo?uid=<aid>`，
+    字段 `avatar_url`；实测 `uid=aid` 有数据、`uid=mid` 回 `retcode -502`，别把两个 id 弄反），
+    Node 登录时顺带 best-effort 取一次：**取不到不能影响登录**（回 null）、**只放行米哈游
+    CDN 的 https 地址**（它会变成 `<img src>`，任意 URL 等于一枚追踪像素）。
+    游戏侧接口（getUserGameRolesByCookie / 抽卡记录）没有头像字段，`meta.json` 里也没有，
+    所以流程图里 `account` 事件必须带 `avatar`，UI 才拿得到；
+    仍拿不到时用**昵称首字**当徽记（`.zzz-login-duo-initial`），不要留一个空的人形圈。
+    隐喻类文案（UID/称号/统计）在卡片里一律不重复，它们已经在下方的档案里。
+    下方「那些与你相遇的瞬间」未解锁时是**示例档案**（两个 Tab，`ZzzReport` 真组件渲染，
+    明示「示例档案」），解锁后整块换成真实档案并出现「分享档案」；不要退回静态截图。
+  - **入口页按四个状态验收，不按单个静态画面验收。**
+    `packages/report-ui/test/login-browser.mjs`（fixture 驱动、真实 Chrome、不连 3000）跑完
+    idle → scanning → syncing → unlocked，除了右格内容与按钮，还断言**几何**：
+    左右头像同宽同高、中心 y 对齐、名字基线一致、Shuffle 落在连线正中央
+    （`checkAlign()`）。上下位移的入场动画不许挂在头像上（会在这 240ms 里破坏对齐），
+    `.zzz-login-duo-person` 只淡入不位移。窄屏用 CDP 设备模拟（见上条），
+    别用 `--window-size`；改文案不算契约，别为文案写断言。
 - 任何改动后跑 §8 回归基线与 §9.3 验收，确认控制台数字与截图。
 
 ### `packages/sdk/`：采集 SDK 的公共契约
@@ -328,6 +359,10 @@
 - 并发上限满了 `start()` 返回 `{ ok: false, code: 'busy' }`，**不踢掉别人的 run**。
 - 测试 `packages/server/test/test-sdk-integration.mjs` 现在**直连 core-service**（真实 SDK + 假 fetch），
   不再从 `serve.mjs` 里抠源码切片——切片找不到标记时就是空串，vm 跑空脚本照样「通过」。
+- **这个包是发布出去的**：npm 公开包 `@atian25/zzz-stats-core-service`（`private: false`，`publishConfig.access: public`）。
+  所以仓库外的宿主（DSH 等）能装到它，别在宿主里重写 run 表/事件/登录态复用/`redact()`。
+  宿主依赖它要写**版本号**（同 sdk 规则，不能 `workspace:*`），注入契约见 `packages/core-service/README.md`。
+  它**没有运行时依赖**（`sdk`/`validate`/`sessions`/`logger` 全靠注入），加依赖前先问「这是不是宿主该给的」。
 
 ### `packages/server/`：本地 Web 服务
 

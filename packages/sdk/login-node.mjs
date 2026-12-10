@@ -50,6 +50,22 @@ import { createNodeTransport, ACT_API } from './transport-node.mjs';
 const PASSPORT = 'https://passport-api.mihoyo.com/account/ma-cn-passport/web';
 /** 取游戏角色的接口（需要 cookie，用来换 game_uid）。 */
 const BINDING = 'https://api-takumi.mihoyo.com/binding/api/getUserGameRolesByCookie';
+/**
+ * 米游社 BBS 资料接口：**只有它带头像**。
+ *
+ * 游戏侧接口（getUserGameRolesByCookie / 抽卡记录）只回 `game_uid` + `nickname`，
+ * 没有任何头像字段；米游社的 avatar_url 挂在 BBS 账号域上，同一份 Cookie 就能取。
+ * 所以「绳匠头像」只能从这里来，且**它是可选装饰**：失败绝不冒泡成登录失败。
+ */
+const BBS_PROFILE = 'https://bbs-api.miyoushe.com/user/wapi/getUserFullInfo';
+/**
+ * 头像只认米哈游自家 CDN。
+ *
+ * 这个值最终会变成页面里的 `<img src>`；上游一旦被篡改成任意 URL，
+ * 就成了一张「谁打开报表谁就请求一次」的追踪像素。白名单挡在 SDK 这一层。
+ */
+const AVATAR_HOST = /^https:\/\/[a-z0-9.-]+\.(?:mihoyo|miyoushe|hoyoverse)\.com\//i;
+const MIYOUSHE_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 /** 二维码有效期估计，事件 TTL 与本地过期判断共用。 */
 const QR_TTL_MS = 120_000;
 
@@ -243,7 +259,22 @@ export async function loginWithQr({
        * （日志、对账）。拿不到就给 null —— 不为一个顺带字段报错。
        */
       const accountId = body.data?.user_info?.aid ? String(body.data.user_info.aid) : null;
-      return { cookie, deviceId: DEVICE_ID, accountId };
+      /*
+       * BBS 的资料接口要的是**米游社 uid（mid）**，不是 aid —— 两个 id 不一样，
+       * 拿 aid 去问会得到 retcode 0 但 user 为空的「成功」响应（踩过）。
+       */
+      const bbsUid = body.data?.user_info?.mid ? String(body.data.user_info.mid)
+        : (body.data?.user_info?.uid ? String(body.data.user_info.uid) : null);
+      /*
+       * 头像第一来源就是这次登录响应本身（passport 的 user_info 有时带 avatar_url）。
+       * 有就省掉一次网络请求；没有再去账号域问一次（见 fetchAccountAvatar）。
+       */
+      const avatar = safeAvatar(body.data?.user_info?.avatar_url) ?? safeAvatar(body.data?.user_info?.avatar);
+      if (!avatar && body.data?.user_info) {
+        // 只打字段名（不打值）：头像叫别的名字时，这行能直接告诉我们该取哪个 key。
+        log(`登录响应里没有头像字段（user_info keys=${Object.keys(body.data.user_info).slice(0, 18).join('|')}）`);
+      }
+      return { cookie, deviceId: DEVICE_ID, accountId, bbsUid, avatar };
     }
 
     await sleep(pollMs);
@@ -291,6 +322,61 @@ export async function resolveGameUid({ cookie, region = 'prod_gf_cn', fetchImpl 
   };
 }
 
+/** 只放行米哈游自家 CDN 的 https 头像地址，其余一律当没有。 */
+export function safeAvatar(url) {
+  return typeof url === 'string' && AVATAR_HOST.test(url) ? url : null;
+}
+
+/**
+ * 取米游社账号头像（best-effort）。
+ *
+ * 三条铁律：
+ * 1. **绝不抛错**：头像只是装饰，拿不到就回 null，不能把一次成功的登录搞成失败；
+ * 2. **超时**：每个候选 4s 上限，别让装饰字段拖慢扫码收尾；
+ * 3. **白名单**：只接受米哈游域名的 https URL（见 AVATAR_HOST）。
+ *
+ * 入口只有 BBS 资料接口（`getUserFullInfo?uid=`），它认的是**米游社 uid（mid）**；
+ * aid 是另一个 id，拿它问会得到 retcode 0 但 user 为空的「假成功」。
+ * 所以两个 id 都试一遍，并兼容 `avatar_url` / `avatar` 两种字段名。
+ * 排障信息只记**接口序号 + retcode + 字段名**，不记 id、不记 Cookie、不记响应值。
+ *
+ * @returns {Promise<string|null>}
+ */
+async function fetchAccountAvatar({ cookie, accountId, bbsUid, fetchImpl = fetch, signal, log = () => {} } = {}) {
+  if (!cookie) return null;
+  const timeout = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(4000) : undefined;
+  /*
+   * 实测（真实账号）：`uid=aid` 能拿到头像，`uid=mid` 回 retcode -502。
+   * 所以 aid 优先，mid 只当兜底——两个都留着是因为 aid 缺失时（异常账号）还有一条路。
+   */
+  const uids = [...new Set([accountId, bbsUid].filter(Boolean))];
+  if (!uids.length) { log('头像接口：没有米游社 uid，跳过'); return null; }
+  for (const [i, uid] of uids.entries()) {
+    const name = `bbs#${i + 1}`;
+    try {
+      const res = await fetchImpl(`${BBS_PROFILE}?uid=${encodeURIComponent(uid)}`, {
+        headers: {
+          Cookie: cookie,
+          Origin: 'https://www.miyoushe.com',
+          Referer: 'https://www.miyoushe.com/',
+          'User-Agent': MIYOUSHE_UA,
+        },
+        signal: signal ?? timeout,
+      });
+      if (!res?.ok) { log(`头像接口 ${name}：HTTP ${res?.status ?? '失败'}`); continue; }
+      const body = await res.json().catch(() => null);
+      const holder = body?.data?.user ?? body?.data?.user_info ?? body?.data ?? null;
+      const url = safeAvatar(holder?.avatar_url ?? holder?.avatar ?? holder?.head_icon ?? holder?.icon);
+      if (url) return url;
+      const keys = holder ? Object.keys(holder).slice(0, 16).join('|') : 'null';
+      log(`头像接口 ${name}：没有头像字段（retcode=${body?.retcode ?? '?'} keys=${keys}）`);
+    } catch {
+      log(`头像接口 ${name}：请求失败`);
+    }
+  }
+  return null;
+}
+
 /**
  * 纯 Node 扫码登录：一张二维码 → 一套 Cookie + 游戏 UID。**只做国服。**
  *
@@ -303,7 +389,7 @@ export async function resolveGameUid({ cookie, region = 'prod_gf_cn', fetchImpl 
  * @param {(qr: {dataUrl: string}) => void|Promise<void>} args.onQr
  *        拿到二维码时回调。调用方负责落盘/展示（SDK 不碰磁盘）。
  * @param {string} [args.region] 目前只接受 `prod_gf_cn`，其它直接抛错
- * @returns {Promise<{cookieHeader: string, uid: string, gameUid: string, nickname: string|null, region: string}>}
+ * @returns {Promise<{cookieHeader: string, uid: string, gameUid: string, nickname: string|null, avatar: string|null, region: string}>}
  *        `cookieHeader` 可直接放进后续请求的 `Cookie` 头；
  *        `uid` 是米游社账号 ID（可能为 null 之外的空串），`gameUid` 才是游戏接口要的那个。
  */
@@ -330,17 +416,21 @@ export async function loginByQrNode({
     );
   }
 
-  const { cookie, accountId } = await loginWithQr({
+  const { cookie, accountId, bbsUid, avatar: qrAvatar } = await loginWithQr({
     onQr, log, sleep, pollMs, maxWaitMs, now, fetchImpl, encodeQr, signal, progress,
   });
   const role = await resolveGameUid({ cookie, region, fetchImpl });
   log(`UID ${role.uid}（${role.regionName ?? role.region}）`);
+  // 头像：先用登录响应里带的那份，没有再 best-effort 问 BBS 资料接口（拿不到就 null）。
+  const avatar = qrAvatar ?? await fetchAccountAvatar({ cookie, accountId, bbsUid, fetchImpl, signal, log });
+  log(avatar ? '已取到绳匠头像' : '没有取到绳匠头像，界面用昵称首字兜底');
 
   return {
     cookieHeader: cookie,
     uid: accountId ?? '',
     gameUid: role.uid,
     nickname: role.nickname ?? null,
+    avatar,
     region: role.region,
   };
 }

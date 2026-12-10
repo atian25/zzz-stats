@@ -16,7 +16,7 @@
 .zzz-login-panel, .zzz-login-progress { width: min(100%, 760px); margin-inline: auto; padding: 24px; }
 /*
  * Landing 是活动专题页的骨架，需要比工具页宽得多：
- * 左侧文案 + 右侧立绘要能并排，档案预览也要铺得开。
+ * 双人通讯卡片 + 档案预览都要铺得开。
  */
 .zzz-login-panel:has(.zzz-login-intro) {
   /* 内容水平居中，两侧留白随视口收放 */
@@ -27,7 +27,6 @@
 /*
  * 按钮统一用 flex 居中排布：图标是 SVG，跟文字按基线对齐会明显偏上/偏下
  * （文字有行高、SVG 没有），表现就是「icon 没对齐」。
- * 改成 flex + align-items:center 后，图标与文字按同一个中线居中。
  */
 .zzz-login-button {
   appearance: none;
@@ -43,194 +42,31 @@
   cursor: pointer;
   min-height: 44px;
 }
-/* SVG 参与 flex 布局后不需要额外基线修正，这里只是防它被压扁 */
 .zzz-login-button svg { flex: 0 0 auto; display: block; }
-.zzz-login-button:hover:not(:disabled) { border-color: var(--zzz-login-accent); }
-.zzz-login-button:focus-visible { outline: 2px solid var(--zzz-login-accent); outline-offset: 4px; }
 .zzz-login-button:disabled { opacity: .45; cursor: default; }
-.zzz-login-primary { background: var(--zzz-login-accent); border-color: var(--zzz-login-accent); color: #16161a; }
 
 /*
- * 「开始扫码」是主操作，「看示例报表」是并排的次要入口。
- * 用 flex + wrap 而不是固定 100%：窄屏两个按钮各占一行也不挤。
+ * 二维码：白底 + 留白，保证任何深色卡片里都能被扫出来。
+ * 尺寸由所在容器决定（通讯卡片里比头像略大）。
  */
-/*
- * 入口按钮紧跟标题：宣传页先给入口，图放后面当佐证。
- * 上边距收窄（贴住 lead），下边距留给说明与图。
- */
-.zzz-login-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 0; }
-.zzz-login-actions .zzz-login-primary { flex: 0 1 auto; }
-/*
- * 扫码浮窗：盖在 Landing 上，背景虚化但仍是同一个页面。
- * 早先扫码是整页替换，视觉上像跳走了，也丢掉了上下文。
- */
-.zzz-login-dialog-backdrop {
-  position: fixed; inset: 0;
-  background: rgba(10, 10, 13, .72);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  z-index: 40;
-}
-
-.zzz-login-dialog {
-  position: fixed;
-  top: 50%; left: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 41;
-  width: min(calc(100vw - 28px), 452px);
-  max-height: min(calc(100vh - 48px), 760px);
-  display: flex; flex-direction: column;
-  border: 1px solid var(--zzz-login-edge);
-  border-radius: 14px;
-  background: #1a1a20;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, .6);
+.zzz-login-qrwrap {
+  position: relative;
+  width: 100%; aspect-ratio: 1;
+  padding: 8px;
+  border-radius: 12px;
+  background: #fff;
   overflow: hidden;
-}
-
-/* 顶部一条强调色，和 Landing 的主按钮呼应 */
-.zzz-login-dialog::before {
-  content: "";
-  position: absolute; top: 0; left: 0; right: 0; height: 2px;
-  background: var(--zzz-login-accent);
-}
-
-.zzz-login-dialog-body {
-  padding: 22px 24px 24px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: #3a3a45 transparent;
-}
-
-.zzz-login-heading {
-  display: flex; align-items: flex-start; justify-content: space-between;
-  gap: 14px; flex-wrap: wrap;
-  margin-bottom: 18px;
-}
-
-.zzz-login-heading-text { min-width: 0; }
-
-.zzz-login-dialog-tag {
-  margin: 0 0 5px;
-  color: var(--zzz-login-accent);
-  font-family: var(--zzz-login-mono, ui-monospace, monospace);
-  font-size: 10.5px; font-weight: 700;
-  letter-spacing: .2em;
-}
-
-.zzz-login-heading h2 { margin: 0; font-size: 19px; line-height: 1.35; overflow-wrap: anywhere; }
-
-.zzz-login-dialog-tools { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-
-.zzz-login-button.zzz-login-ghost {
-  padding: 7px 12px;
-  min-height: 0;
-  border-radius: 6px;
-  border: 1px solid var(--zzz-login-edge);
-  background: transparent;
-  color: var(--zzz-login-dim);
-  font-size: 12.5px; font-weight: 600;
-}
-.zzz-login-button.zzz-login-ghost:hover:not(:disabled) { border-color: var(--zzz-login-accent); color: var(--zzz-login-ink); }
-
-.zzz-login-dialog-close {
-  appearance: none;
-  width: 28px; height: 28px;
   display: grid; place-items: center;
-  border: 1px solid transparent; border-radius: 6px;
-  background: transparent; color: var(--zzz-login-dim);
-  font-size: 19px; line-height: 1; cursor: pointer;
 }
-.zzz-login-dialog-close:hover:not(:disabled) { background: rgba(255, 255, 255, .06); color: var(--zzz-login-ink); }
-.zzz-login-dialog-close:disabled { opacity: .4; cursor: default; }
-
-/*
- * 高度稳定：扫码前后内容长度不同（有/无提示、倒计时、换码按钮），
- * 若让弹窗随内容收缩，扫码成功那一刻整块会往下跳，正在看图的眼睛会晃。
- * 给主区一个下限，让扫码前后的高度基本一致。
- */
-/*
- * 高度锁在「有码态」的实测值：等待态（只有 spinner）与有码态
- * （码 + 提示 + 倒计时 + 换码按钮）内容差 121px，不锁的话第一次点开会看到弹窗长高一下。
- * 这里不用 240px 的占位去凑，直接把主区定死，任何阶段都不跳动。
- */
-.zzz-login-dialog-main { display: flex; flex-direction: column; gap: 12px; min-height: 477px; justify-content: flex-start; }
-
-/*
- * 等待态：**占住二维码那块 240×240 的位置**。
- * 只放一行 spinner 时高度比有码态少 120px，二维码一到整个弹窗会「长高」一下。
- * 这里用和二维码容器一致的尺寸兜底，两态高度相同。
- */
-.zzz-login-dialog-pending {
-  display: grid; place-items: center;
-  width: min(100%, 240px);
-  height: 240px;
-  margin-inline: auto;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, .04);
-  color: var(--zzz-login-dim); font-size: 14px;
-}
-.zzz-login-dialog-pending p { margin: 0; }
-
-.zzz-login-dialog-log { border-top: 1px solid var(--zzz-login-edge); padding-top: 10px; }
-.zzz-login-dialog-log .zzz-login-progress { width: auto; margin: 0; padding: 0; }
-.zzz-login-dialog-log .zzz-login-events li { font-size: 13px; padding: 6px 0; }
-.zzz-login-dialog-log .zzz-login-events li:last-child { border-bottom: 0; }
-
-/* 扫码提示与信号状态 */
-.zzz-login-scan-hint { margin: 12px 0 0; color: var(--zzz-login-dim); font-size: 12.5px; line-height: 1.6; text-wrap: pretty; }
-.zzz-login-dialog-tag-cn {
-  color: var(--zzz-login-dim);
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
-  font-size: 12px; font-weight: 500;
-  letter-spacing: .02em; text-transform: none;
-}
-
-/*
- * 信号状态行：三根竖条做呼吸动画，代替「日志列表」。
- * 只表达「还在通讯中」，不暴露接口名与耗时。
- */
-.zzz-login-signal {
-  display: flex; align-items: center; gap: 10px;
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--zzz-login-edge);
-}
-.zzz-login-signal p { margin: 0; color: var(--zzz-login-ink); font-size: 13.5px; }
-.zzz-login-wave { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; flex: 0 0 auto; }
-.zzz-login-wave i {
-  display: block; width: 3px; border-radius: 2px;
-  background: var(--zzz-login-accent); opacity: .45;
-  height: 5px;
-}
-.zzz-login-wave-on i { animation: zzz-login-wave 1.1s ease-in-out infinite; }
-.zzz-login-wave-on i:nth-child(2) { animation-delay: .18s; }
-.zzz-login-wave-on i:nth-child(3) { animation-delay: .36s; }
-@keyframes zzz-login-wave {
-  0%, 100% { height: 5px; opacity: .35; }
-  50% { height: 14px; opacity: 1; }
-}
-
-/* 底部寄语 */
-.zzz-login-dialog-foot {
-  margin: 14px 0 0;
-  text-align: center;
-  color: var(--zzz-login-dim);
-  font-size: 12px;
-}
-.zzz-login-count { color: var(--zzz-login-dim); font-size: 12px; }
-.zzz-login-more { margin: 0 0 6px; color: var(--zzz-login-dim); font-size: 12px; }
-
-.zzz-login-qrbox { text-align: center; margin-inline: auto; max-width: 300px; }
-.zzz-login-qrwrap { position: relative; width: min(100%, 240px); height: 240px; aspect-ratio: 1; margin-inline: auto; overflow: hidden; border-radius: 10px; background: #fff; }
 .zzz-login-qr { display: block; width: 100%; height: auto; aspect-ratio: 1; }
 .zzz-login-masked .zzz-login-qr { filter: blur(5px) brightness(.35); opacity: .3; }
 .zzz-login-mask { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; background: rgba(22, 22, 26, .8); color: #fff; }
-.zzz-login-mask p { margin: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 .zzz-login-spinner { width: 28px; height: 28px; border: 3px solid #62626d; border-top-color: var(--zzz-login-accent); border-radius: 50%; animation: zzz-login-spin .8s linear infinite; }
-.zzz-login-countdown { color: var(--zzz-login-dim); font-size: 14px; margin: 16px 0; }
-.zzz-login-expired { color: var(--zzz-login-error); }
-.zzz-login-qrbox > .zzz-login-button { margin-top: 12px; }
+@keyframes zzz-login-spin { to { transform: rotate(360deg); } }
+
 .zzz-login-error { border: 1px solid #70383e; background: #301f24; color: var(--zzz-login-error); padding: 14px 18px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---- CollectionStatus：宿主自绘进度时用的独立组件 ---- */
 .zzz-login-progress { padding-top: 0; }
 .zzz-login-events { margin: 0; padding: 0; list-style: none; }
 .zzz-login-events li { display: flex; gap: 12px; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--zzz-login-edge); font-size: 14px; overflow-wrap: anywhere; }
@@ -240,27 +76,27 @@
 .zzz-login-events li[data-tone="error"], .zzz-login-events li[data-tone="warn"] { color: var(--zzz-login-error); }
 .zzz-login-elapsed { flex-shrink: 0; font-size: 12px; font-family: ui-monospace, monospace; padding-top: 2px; }
 .zzz-login-connection { font-size: 13px; }
+.zzz-login-count { color: var(--zzz-login-dim); font-size: 12px; }
+.zzz-login-more { margin: 0 0 6px; color: var(--zzz-login-dim); font-size: 12px; }
 
 /*
  * 宿主自绘报表时，我们注入不进它的标题行，只能在顶部给一条极窄的操作带。
- * 保留 12px 内边距即可，不要再放大成「一整行主按钮」。
  */
 .zzz-login-custom-actions { display: flex; justify-content: flex-end; padding: 4px 0 0; }
-@keyframes zzz-login-spin { to { transform: rotate(360deg); } }
 
 /* ============================================================
    Landing：绝区零活动专题页风格
    ------------------------------------------------------------
    目标是「代理人在等你」，不是「工具在介绍功能」。
-   关键约束是**一屏看完**：文案精简到三行，立绘收成一枚右上角卡片，
-   档案预览紧接其下，桌面 900 高不需要滚动就能看完整块。
+   关键约束是**一屏看完**：文案精简，双人通讯卡片紧跟标题，
+   档案预览紧接其下，桌面 900 高不需要滚动就能看到卡片与预览开头。
    ============================================================ */
 
 .zzz-login-intro {
   position: relative;
   /*
    * 背景纹理：细网点 + 右上角一团柔光。
-   * 光晕半径大于容器，边缘落在可视区外，不会露出矩形轮廓（试过硬边斜带，很难看）。
+   * 光晕半径大于容器，边缘落在可视区外，不会露出矩形轮廓。
    */
   background-image:
     radial-gradient(circle at 1px 1px, rgba(245, 192, 74, .085) 1px, transparent 0),
@@ -270,7 +106,7 @@
   background-position: 0 0, 100% 0;
 }
 
-/* ---- Hero：文案占满，立绘浮在右上 ---- */
+/* ---- Hero：品牌行 + 主标题 + 双人通讯卡片 ---- */
 .zzz-login-hero {
   position: relative;
   display: flex;
@@ -289,15 +125,7 @@
   letter-spacing: .34em; text-transform: uppercase;
   text-align: center;
 }
-/* 末尾多出的字距会把文字推偏，补回来 */
 .zzz-login-eyebrow::after { content: ""; display: inline-block; width: .34em; }
-.zzz-login-eyebrow-sep { color: rgba(245, 192, 74, .45); letter-spacing: 0; }
-.zzz-login-eyebrow-sub {
-  color: var(--zzz-login-dim);
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  font-size: 13px; font-weight: 500;
-  letter-spacing: .02em; text-transform: none;
-}
 
 .zzz-login-intro h1 {
   margin: 0 0 22px;
@@ -309,175 +137,308 @@
   text-shadow: 0 2px 0 rgba(0, 0, 0, .45);
 }
 
-/*
- * 邀请条：头像 + 文案 + CTA 同处一条横向容器。
- *
- * 刻意**不给文案单独加边框**——早先头像、气泡、按钮各是一个带边框的块，
- * 看起来像三个组件拼起来。现在共用一条略浅于页面的底，读作「一位代理人递来的邀请」。
- */
-/*
- * 方框本身与页面内容同宽（和下方 demo 区对齐），
- * 收窄的是里面的 inner —— 只让头像/文案/CTA 聚在中间，
- * 不能把方框也一起缩了。
- */
-.zzz-login-invite {
-  display: flex;
-  align-items: center;
+/* ============================================================
+   双人通讯档案：左代理人 / 中连接 / 右绳匠
+   ------------------------------------------------------------
+   四态共用同一副骨架，变化只发生在右格与中间连接状态。
+   ============================================================ */
+
+.zzz-login-duo {
+  position: relative;
   width: 100%;
-  padding: 22px 26px;
-  border-radius: 14px;
+  /*
+   * 高度完全由内容决定：不设 min-height / 固定高度。
+   * 旧版 min-height: 360px 在内容只有一百多像素时留下一大片空白。
+   * `--duo-slot` 是左右两列共用的头像轨道高度，四态只换这一个变量。
+   */
+  --duo-slot: 120px;
+  --duo-row-gap: 10px;
+  padding: 26px 32px 22px;
+  border-radius: 16px;
   background: rgba(255, 255, 255, .035);
-  text-align: left;
-  box-sizing: border-box;
+}
+/* 已关联：左右头像同步缩小，卡片进一步收紧 */
+.zzz-login-duo[data-state="linked"] {
+  --duo-slot: 72px;
+  --duo-row-gap: 8px;
+  padding: 16px 24px 14px;
 }
 
 /*
- * 内容靠左撑满，不再居中收窄。
- *
- * 收窄到 812 时文案只剩 ~450px，而最长的问候语（照：「绳匠，来确认一下我们的
- * 合作成果吧。」）在 34px 下要 578px —— 会被折成两行。撑满后文案有 618px，
- * 全部问候语都单行装得下。
+ * 三列：左右等宽、中间自适应。
+ * 不要在中间列外面再包一层连接图标——连线已经移到整段问候下方。
  */
-.zzz-login-invite-inner {
-  display: flex;
+.zzz-login-duo-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) minmax(0, 1fr);
+  align-items: start;
+  column-gap: 28px;
+}
+
+/*
+ * 左右两列共用一副 Grid 行轨道：第一行固定为头像（--duo-slot），第二行是名字。
+ * 轨道尺寸由同一个变量算出，所以「左头像中心 == 右槽位/二维码中心」
+ * 与「左右名字同一基线」是布局本身保证的，不靠各自垂直居中。
+ * 右侧多出来的状态行/操作行只往下加，不会顶动头像和二维码。
+ */
+.zzz-login-duo-person,
+.zzz-login-duo-right {
+  display: grid;
+  grid-template-rows: var(--duo-slot);
+  grid-auto-rows: auto;
+  justify-items: center;
+  align-content: start;
   align-items: center;
-  gap: 26px;
-  width: 100%;
+  row-gap: var(--duo-row-gap);
+  min-width: 0;
 }
+/* 换人时只淡入，**不做位移**：头像一动，左右对齐就跟着抖一下 */
+.zzz-login-duo-person { animation: zzz-login-fade-soft .24s ease-out; }
 
-.zzz-login-invite-agent {
-  display: flex; flex-direction: column; align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
-  /* 动画挂在容器上：key 也在这里，重挂才会重播 */
-  animation: zzz-login-fade .22s ease-out;
-}
-
-.zzz-login-agent {
-  width: 88px; height: 88px;
+.zzz-login-duo-avatar {
+  width: var(--duo-slot); height: var(--duo-slot);
   border-radius: 50%;
   border: 2px solid rgba(245, 192, 74, .5);
-  object-fit: cover;
   background: #1a1a20;
-}
-.zzz-login-agent-name {
-  color: var(--zzz-login-ink);
-  font-size: 12.5px; font-weight: 600;
-  letter-spacing: .02em;
+  object-fit: cover;
+  display: block;
 }
 
-.zzz-login-invite-copy { flex: 1 1 auto; min-width: 0; animation: zzz-login-fade .22s ease-out; }
-/* 问候语是邀请条的主角，明显大于下面两行叙述 */
-.zzz-login-invite-greeting {
-  margin: 0 0 12px;
+.zzz-login-duo-name {
   color: var(--zzz-login-ink);
-  /* 邀请条的主角：接近主标题量级，下面两行是配文 */
-  font-size: clamp(24px, 2.9vw, 34px);
+  font-size: 14px; font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: .02em;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  text-align: center;
+}
+
+/* 未关联的名字行是可点的入口：看起来是文字，整块区域都能点 */
+.zzz-login-duo-cta {
+  appearance: none;
+  margin: 0; padding: 0;
+  border: 0; background: none;
+  color: var(--zzz-login-accent);
+  font: inherit; font-size: 14px; font-weight: 700;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: color .15s ease;
+}
+.zzz-login-duo-cta:hover:not(:disabled) { color: #ffd977; }
+.zzz-login-duo-cta:disabled { opacity: .45; cursor: default; }
+
+/* ---- 槽位：四态共用 var(--duo-slot) 的方形/圆形槽 ---- */
+.zzz-login-duo-slot {
+  width: var(--duo-slot); height: var(--duo-slot);
+  flex: 0 0 auto;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  overflow: hidden;
+  position: relative;
+}
+
+/* STATE 01：+ 人型图标，金色圆环（首次授权入口） */
+.zzz-login-duo-signin {
+  appearance: none; border: 0; background: none; padding: 0; margin: 0;
+  cursor: pointer;
+  width: var(--duo-slot); height: var(--duo-slot);
+  display: grid; place-items: center;
+  border-radius: 50%;
+}
+.zzz-login-duo-signin .zzz-login-duo-slot { width: 100%; height: 100%; }
+.zzz-login-duo-slot-add {
+  background: rgba(245, 192, 74, .08);
+  border: 2px solid rgba(245, 192, 74, .7);
+  color: var(--zzz-login-accent);
+  cursor: pointer;
+  transition: box-shadow .18s ease, border-color .18s ease, background .18s ease;
+}
+.zzz-login-duo-slot-add:hover:not(:disabled) {
+  border-color: var(--zzz-login-accent);
+  background: rgba(245, 192, 74, .14);
+  box-shadow: 0 0 0 4px rgba(245, 192, 74, .10), 0 0 22px rgba(245, 192, 74, .28);
+}
+
+/* STATE 02：二维码原位替换关联图标（方形留白，中心与左头像对齐） */
+.zzz-login-duo-slot-qr { border-radius: 14px; background: transparent; }
+.zzz-login-duo-slot-qr .zzz-login-qrwrap {
+  width: 100%; height: 100%;
+  border-radius: 14px;
+  padding: 6px;
+}
+
+/* STATE 03/04：绳匠头像（同步中是灰环占位，已关联是金环真头像） */
+.zzz-login-duo-slot-me {
+  border: 2px solid rgba(245, 192, 74, .5);
+  background: #1a1a20;
+  color: var(--zzz-login-dim);
+}
+.zzz-login-duo-right[data-state="syncing"] .zzz-login-duo-slot-me { border-color: rgba(255, 255, 255, .12); }
+.zzz-login-duo-slot-me img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
+
+/* ---- 中：完整问候语，整体左对齐、贴着左侧代理人 ---- */
+.zzz-login-duo-center {
+  align-self: center;
+  min-width: 0;
+  display: flex; flex-direction: column;
+  /* 拉伸而不是居中：连线要占满中间列，文案本身靠 text-align 左对齐 */
+  align-items: stretch;
+  text-align: left;
+}
+.zzz-login-duo-copy { width: 100%; text-align: left; animation: zzz-login-fade .22s ease-out; }
+.zzz-login-duo-greeting {
+  margin: 0 0 8px;
+  color: var(--zzz-login-ink);
+  font-size: clamp(18px, 1.8vw, 23px);
   font-weight: 800;
-  line-height: 1.22;
+  line-height: 1.35;
   letter-spacing: -.015em;
 }
-.zzz-login-invite-line {
-  margin: 0 0 5px;
+.zzz-login-duo-line {
+  margin: 0 0 3px;
   color: var(--zzz-login-dim);
-  font-size: 15px;
-  line-height: 1.7;
+  font-size: 13.5px;
+  line-height: 1.55;
 }
-.zzz-login-invite-line:last-child { margin-bottom: 0; }
+.zzz-login-duo-line:last-child { margin-bottom: 0; }
 .zzz-login-highlight { color: var(--zzz-login-accent) !important; font-weight: 600; }
 
-.zzz-login-invite-actions {
-  display: flex; flex-direction: column; align-items: stretch;
-  gap: 8px;
-  flex: 0 0 auto;
-}
-/*
- * 主 CTA 是这张卡片的落点，视觉权重要压过周围的灰字。
- * 相对基础按钮放大约 20% 宽、15% 高，文字与图标同步放大；
- * 仍然用实体黄色 + 8px 圆角，不加渐变/阴影/发光。
- */
-.zzz-login-invite-actions .zzz-login-button.zzz-login-primary {
-  padding: 15px 30px;
-  font-size: 16.5px;
-  min-height: 52px;
-  gap: 10px;
-}
-.zzz-login-invite-actions .zzz-login-button.zzz-login-primary svg { width: 18px; height: 18px; }
-
-/*
- * 轮播控件一行：‹  ● ● ● [随机] ● ● ●  ›
- *
- * 圆点只是「前后还有别人」的视觉暗示，不是分页器：
- * 尺寸压到 4px、颜色压到 #2f2f38，明显弱于操作控件。
- */
-.zzz-login-nav {
-  display: flex; align-items: center; justify-content: center;
+/* ---- 连线：左虚线 — Shuffle — 右虚线（跟着问候语，在它下方） ---- */
+.zzz-login-duo-bridge {
+  display: flex; align-items: center;
   gap: 14px;
-  margin-top: 16px;
+  margin-top: 14px;
+  color: #4c4c57;
 }
-
-.zzz-login-arrow {
-  appearance: none;
-  width: 22px; height: 22px;
-  display: grid; place-items: center;
-  padding: 0; border: 0; border-radius: 5px;
-  background: transparent;
-  color: var(--zzz-login-dim);
-  font-size: 16px; line-height: 1;
-  cursor: pointer;
-  transition: color .15s ease, background .15s ease;
+.zzz-login-duo-wire {
+  flex: 1 1 auto;
+  height: 1px;
+  background-image: linear-gradient(90deg, currentColor 50%, transparent 0);
+  background-size: 8px 1px;
+  background-repeat: repeat-x;
+  opacity: .55;
 }
-.zzz-login-arrow:hover { color: var(--zzz-login-ink); background: rgba(255, 255, 255, .07); }
-
-/* 辅助操作：无背景的黄色图标，比 CTA 再低一档 */
-.zzz-login-shuffle {
+/* 随机图标：黄色、无背景无边框，居中压在连线上 */
+.zzz-login-duo-shuffle {
   appearance: none;
-  width: 26px; height: 26px;
+  flex: 0 0 auto;
+  width: 30px; height: 30px;
   display: grid; place-items: center;
-  padding: 0;
+  padding: 0; margin: 0;
   border: 0; border-radius: 0;
   background: none;
   color: var(--zzz-login-accent);
   cursor: pointer;
   transition: transform .15s ease, opacity .15s ease;
 }
-.zzz-login-shuffle:hover { transform: scale(1.12); }
-.zzz-login-shuffle:active { transform: scale(.94); }
-.zzz-login-shuffle svg { flex: 0 0 auto; }
+.zzz-login-duo-shuffle:hover:not(:disabled) { transform: scale(1.12); }
+.zzz-login-duo-shuffle:active:not(:disabled) { transform: scale(.94); }
+.zzz-login-duo-shuffle:disabled { cursor: default; opacity: .55; }
+.zzz-login-duo-shuffle svg { display: block; }
 
+/* 未关联：低对比度灰虚线 */
+.zzz-login-duo-bridge[data-state="idle"] { color: #46464f; }
+/* 扫码 / 同步：金色虚线 + 轻微流动 */
+.zzz-login-duo-bridge[data-state="connecting"],
+.zzz-login-duo-bridge[data-state="syncing"] { color: rgba(245, 192, 74, .85); }
+.zzz-login-duo-bridge[data-state="connecting"] .zzz-login-duo-wire,
+.zzz-login-duo-bridge[data-state="syncing"] .zzz-login-duo-wire {
+  animation: zzz-login-flow 1.1s linear infinite;
+  opacity: .8;
+}
+/* 已关联：低亮度金色实线 */
+.zzz-login-duo-bridge[data-state="linked"] { color: rgba(245, 192, 74, .5); }
+.zzz-login-duo-bridge[data-state="linked"] .zzz-login-duo-wire {
+  background-image: none;
+  background-color: currentColor;
+  opacity: .8;
+}
+
+@keyframes zzz-login-flow { to { background-position: 8px 0; } }
+
+/* ---- 扫码态：二维码下方只有一行（有效期 + 刷新/取消两个图标） ---- */
 /*
- * 点带用**等宽槽位**：每个按钮固定 13px 宽，圆点画在槽位中央。
- * 选中态只是把圆点画长（伪元素），槽位本身不缩放 →
- * 整条带子宽度恒定，切换时不会有「抖一下」。
+ * 这一行的高度必须和左边名字行一致（14px × 1.4 ≈ 19.6），
+ * 否则 idle ↔ 扫码切换时卡片会突然长高，整页跟着跳。
+ * 操作必须是图标：过期时多一个「刷新二维码」文字按钮会把这一行挤到第二行。
  */
-.zzz-login-dots {
-  display: flex; align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
+.zzz-login-duo-meta {
+  display: flex; align-items: center; justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  min-height: 19.6px;
+  color: var(--zzz-login-dim);
+  font-size: 12px; line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
-/* 装饰点：4px、极暗，纯视觉暗示，不接受点击与高亮 */
-.zzz-login-dot {
-  width: 4px; height: 4px;
-  border-radius: 50%;
-  background: #2f2f38;
+.zzz-login-duo-metatext { white-space: nowrap; }
+.zzz-login-duo-iconbtn {
+  appearance: none;
   flex: 0 0 auto;
+  width: 20px; height: 20px;
+  display: grid; place-items: center;
+  padding: 0; margin: 0;
+  border: 0; border-radius: 50%;
+  background: none;
+  color: var(--zzz-login-dim);
+  cursor: pointer;
+  transition: color .15s ease, background .15s ease;
 }
-/* 靠内的一颗稍微亮一点，让这条「点线」有方向感 */
-.zzz-login-dot-near { background: #3f3f4a; }
-.zzz-login-dot:focus-visible { outline: 2px solid var(--zzz-login-accent); outline-offset: 3px; }
+.zzz-login-duo-iconbtn:first-of-type { margin-left: 2px; }
+.zzz-login-duo-iconbtn:hover:not(:disabled) { color: var(--zzz-login-ink); background: rgba(255, 255, 255, .07); }
+.zzz-login-duo-iconbtn:disabled { opacity: .45; cursor: default; }
+.zzz-login-duo-meta .zzz-login-duo-iconbtn[data-testid="reissue-qr"] { color: var(--zzz-login-accent); }
+.zzz-login-duo-meta .zzz-login-duo-iconbtn[data-testid="reissue-qr"]:hover:not(:disabled) { background: rgba(245, 192, 74, .12); }
+
+/* ---- 已关联：「更新档案」跟在绳匠名字后面 ---- */
+.zzz-login-duo-namerow {
+  display: flex; align-items: center; justify-content: center;
+  gap: 5px;
+  min-width: 0;
+}
+.zzz-login-duo-badge {
+  appearance: none;
+  flex: 0 0 auto;
+  width: 16px; height: 16px;
+  display: grid; place-items: center;
+  padding: 0;
+  border: 0; border-radius: 50%;
+  background: none;
+  color: var(--zzz-login-dim);
+  cursor: pointer;
+  transition: color .15s ease;
+}
+.zzz-login-duo-badge svg { display: block; }
+.zzz-login-duo-badge:hover:not(:disabled) { color: var(--zzz-login-accent); }
+.zzz-login-duo-badge:disabled { opacity: .45; cursor: default; }
+/* 没有头像字段时的兜底：昵称首字当徽记，不留空的人形圈 */
+.zzz-login-duo-initial {
+  font-size: calc(var(--duo-slot) * .36);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--zzz-login-accent);
+}
+
+/* 同步进度条：贴卡片底部、横跨两侧 */
+.zzz-login-duo-sync { margin-top: 16px; text-align: center; }
+.zzz-login-duo-sync .zzz-login-syncbar { margin: 0 0 8px; }
 
 /* 切换代理人：淡入 + 3px 上移，比纯淡入更像「换了一个人在说话」 */
 @keyframes zzz-login-fade {
   from { opacity: 0; transform: translateY(3px); }
   to { opacity: 1; transform: none; }
 }
-
+/* 头像只淡入不位移（见 .zzz-login-duo-person） */
+@keyframes zzz-login-fade-soft {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 
 /*
- * 档案预览区：与上面的宣传文案之间加一道分割线。
- *
- * 这条线不只是装饰——下面是**示例数据**的截图，不划线时它跟着 Hero
- * 一起读，容易被当成「这就是你的数据」。线 + 更大间距把它划分成独立区块。
+ * 档案预览区：与上面的通讯卡片之间加一道分割线。
+ * 下面是**示例数据**（未解锁）或真实档案（已解锁），划线把它读成独立区块。
  */
 .zzz-login-archive {
   margin-top: 22px;
@@ -508,8 +469,16 @@
   letter-spacing: -.01em;
 }
 
-/* demo 区：右侧两个示例切换 */
+/* demo 区：示例标识 + 两个示例切换 */
 .zzz-login-archive-tabs { display: flex; align-items: center; gap: 18px; }
+
+.zzz-login-archive-tag {
+  color: var(--zzz-login-dim);
+  font-family: var(--zzz-login-mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  letter-spacing: .16em;
+  opacity: .75;
+}
 
 .zzz-login-archive-tab {
   appearance: none;
@@ -526,28 +495,9 @@
 .zzz-login-archive-tab-on { color: var(--zzz-login-accent); border-bottom-color: var(--zzz-login-accent); }
 .zzz-login-archive-tab:focus-visible { outline: 2px solid var(--zzz-login-accent); outline-offset: 3px; }
 
-.zzz-login-archive-tag {
-  color: var(--zzz-login-dim);
-  font-family: var(--zzz-login-mono, ui-monospace, monospace);
-  font-size: 11px;
-  letter-spacing: .2em;
-}
-
 /*
- * 预览图高度跟着视口走：目标是「整页一屏装下」，所以不能用固定 vh 比例——
- * 那样在 800 高的屏幕上会和 hero 加起来溢出。
- * calc 里的 300px 是 hero + 标题 + 内边距的实测占位，改动 hero 时同步调整。
- */
-/*
- * 完整预览图：直接用 README 那张截图，不裁切、不定高。
- * 页面因此会超出一屏——这是有意的取舍：看得完整比塞进一屏重要。
- */
-/*
- * 截图：宽度吃满容器。
- *
- * **不要加 max-height + object-fit: contain** —— 那会让图片按高度缩、两侧留黑边，
- * 看起来像「被缩成了小图」（实际踩过：1032 宽的容器里图只有 924 宽）。
- * 一屏装不下时宁可让页面滚动，也不要缩图。
+ * 完整预览图（示例报表的截图降级）：宽度吃满容器。
+ * 不要加 max-height + object-fit: contain —— 那会让图两侧留黑边。
  */
 .zzz-login-archive-img {
   display: block;
@@ -556,11 +506,6 @@
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, .07);
   background: #16161a;
-  /*
-   * 切换示例时轻轻淡入 + 微上移。图有 400KB+，解码要时间，
-   * 没有这段过渡会「白一下再跳出来」，比动效本身更显眼。
-   * 只用 180ms / 4px：活动页要氛围，不要抢注意力。
-   */
   animation: zzz-login-archive-in .18s ease-out;
 }
 
@@ -569,60 +514,19 @@
   to { opacity: 1; transform: none; }
 }
 
-@media (max-width: 860px) {
-  /*
-   * 窄屏：邀请条转纵向，头像与名字居顶、文案居中、CTA 占满宽度。
-   * 不改成「头像挪到文案下面」——那样按钮会被推得很低，首屏看不到。
-   *
-   * 三块（头像/文案/CTA）实际在 .zzz-login-invite-inner 里，外层只是容器：
-   * 必须让 inner 一起转 column，否则它仍是 row ——
-   * actions 的 width:100% 在 row 里 basis 吃满整行，把 copy 挤成 0 宽
-   * （min-width:0 允许塌缩），问候语就成了一字一行竖排。
-   */
-  .zzz-login-invite { flex-direction: column; align-items: center; text-align: center; gap: 16px; padding: 20px 18px; }
-  .zzz-login-invite-inner { flex-direction: column; gap: 16px; }
-  .zzz-login-invite-copy { text-align: center; }
-  .zzz-login-invite-actions { width: 100%; }
-  .zzz-login-invite-actions .zzz-login-button { width: 100%; justify-content: center; }
-  .zzz-login-agent { width: 76px; height: 76px; }
+/* 已解锁后的「分享档案」：与示例标签同一行，权重低于主入口 */
+.zzz-login-share {
+  appearance: none;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 10px;
+  border: 0; border-radius: 6px;
+  background: none;
+  color: var(--zzz-login-dim);
+  font: inherit; font-size: 13px;
+  cursor: pointer;
+  transition: color .15s ease, background .15s ease;
 }
-
-@media (max-width: 520px) {
-  .zzz-login-heading { align-items: flex-start; gap: 10px; }
-  .zzz-login-heading-text { flex: 1 1 100%; }
-  .zzz-login-dialog-tools { margin-left: auto; }
-  .zzz-login-dialog-body { padding: 18px 16px 20px; }
-  .zzz-login-dialog { width: calc(100vw - 24px); max-height: calc(100vh - 32px); }
-  .zzz-login-qrbox { max-width: 260px; }
-  .zzz-login-dialog-log .zzz-login-events li { font-size: 12px; }
-}
-
-@media (max-width: 560px) {
-  .zzz-login-panel:has(.zzz-login-intro) { padding: 20px 16px 32px; }
-  .zzz-login-eyebrow { margin-bottom: 10px; font-size: 10.5px; letter-spacing: .14em; }
-  .zzz-login-eyebrow-sub { font-size: 11.5px; }
-  .zzz-login-intro h1 { font-size: clamp(26px, 8vw, 34px); margin-bottom: 8px; }
-  .zzz-login-lead { font-size: 14.5px; margin-bottom: 8px; }
-  .zzz-login-body { font-size: 13px; line-height: 1.68; }
-  .zzz-login-actions { gap: 10px; margin-top: 16px; }
-  .zzz-login-button.zzz-login-primary, .zzz-login-button.zzz-login-secondary { font-size: 14px; padding: 11px 16px; }
-  .zzz-login-archive { margin-top: 24px; padding-top: 18px; }
-  .zzz-login-archive::before { width: 40px; }
-}
-
-/*
- * 尊重系统的「减少动态效果」：只留颜色/透明度这类不影响前庭的过渡，
- * 位移与循环动画全部关掉。转圈是「还在处理」的唯一信号，保留（但放慢）。
- */
-@media (prefers-reduced-motion: reduce) {
-  .zzz-login-button.zzz-login-primary { transition: none; }
-  .zzz-login-invite-agent,
-  .zzz-login-invite-copy,
-  .zzz-login-archive-img { animation: none; }
-  .zzz-login-wave-on i { animation: none; height: 9px; opacity: .8; }
-  .zzz-login-dot { transition: background .18s ease; }
-  .zzz-login-spinner { animation-duration: 1.6s; }
-}
+.zzz-login-share:hover { color: var(--zzz-login-accent); background: rgba(255, 255, 255, .05); }
 
 /*
  * STATE 03：同步进度长在通讯卡片里（同一个容器，不另开弹窗）。
@@ -668,29 +572,56 @@
 .zzz-login-syncstage { color: var(--zzz-login-accent); font-weight: 600; }
 .zzz-login-syncnum { font-variant-numeric: tabular-nums; }
 
-/* 右侧转圈：整块替代 CTA 的位置，卡片宽度不变 */
-.zzz-login-syncspin {
-  display: grid; place-items: center;
-  width: 52px; height: 52px;
-  color: var(--zzz-login-accent);
+/* ---- 窄屏：三列结构不变，只缩头像轨道与间距（左右仍等宽，切换不横移） ---- */
+@media (max-width: 860px) {
+  .zzz-login-duo { --duo-slot: 96px; padding: 22px 24px 18px; }
+  .zzz-login-duo[data-state="linked"] { --duo-slot: 64px; }
+  .zzz-login-duo-main { column-gap: 20px; }
 }
-.zzz-login-syncspin-on svg { animation: zzz-login-spin 1.6s linear infinite; }
 
-/* 已解锁后的「分享档案」：与示例标签同一行，权重低于 CTA */
-.zzz-login-share {
-  appearance: none;
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 6px 10px;
-  border: 0; border-radius: 6px;
-  background: none;
-  color: var(--zzz-login-dim);
-  font: inherit; font-size: 13px;
-  cursor: pointer;
-  transition: color .15s ease, background .15s ease;
+@media (max-width: 560px) {
+  .zzz-login-panel:has(.zzz-login-intro) { padding: 20px 16px 32px; }
+  .zzz-login-eyebrow { margin-bottom: 10px; font-size: 10.5px; letter-spacing: .14em; }
+  .zzz-login-intro h1 { font-size: clamp(26px, 8vw, 34px); margin-bottom: 8px; }
+  .zzz-login-duo { --duo-slot: 76px; --duo-row-gap: 8px; padding: 18px 16px 16px; border-radius: 14px; }
+  .zzz-login-duo[data-state="linked"] { --duo-slot: 56px; }
+  /* 窄屏把中间列放大、两侧收到刚好放得下头像，否则问候语会被挤成很窄的一条 */
+  .zzz-login-duo-main { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); column-gap: 10px; }
+  .zzz-login-duo-name { font-size: 12.5px; }
+  .zzz-login-duo-cta { font-size: 12.5px; }
+  /* 窄屏这行会换行，但不再额外拆成三行：保留有效期与操作，去掉「米游社 App」前缀 */
+  .zzz-login-duo-meta { font-size: 10.5px; }
+  .zzz-login-duo-meta .zzz-login-client { display: none; }
+  .zzz-login-duo-greeting { font-size: 16px; }
+  .zzz-login-duo-line { font-size: 12.5px; }
+  .zzz-login-duo-bridge { gap: 10px; margin-top: 14px; }
+  .zzz-login-archive { margin-top: 24px; padding-top: 18px; }
+  .zzz-login-archive::before { width: 40px; }
 }
-.zzz-login-share:hover { color: var(--zzz-login-accent); background: rgba(255, 255, 255, .05); }
 
+/*
+ * 极窄屏（≤380，iPhone SE 一档）：再缩一档，**仍然等宽**。
+ * 判据是宽度总和：两格 + 中间 + 两个间距必须 ≤ 卡片内宽，
+ * 只缩中间那块会让连线消失，只缩文字会让二维码不可扫。
+ */
+@media (max-width: 380px) {
+  .zzz-login-duo { --duo-slot: 64px; padding: 16px 12px 14px; }
+  .zzz-login-duo[data-state="linked"] { --duo-slot: 52px; }
+  .zzz-login-duo-main { column-gap: 10px; }
+  .zzz-login-duo-greeting { font-size: 15px; }
+  .zzz-login-duo-line { font-size: 12px; }
+  .zzz-login-syncmeta { flex-direction: column; gap: 2px; }
+}
+
+/*
+ * 尊重系统的「减少动态效果」：只留颜色/透明度这类不影响前庭的过渡，
+ * 位移与循环动画全部关掉。转圈是「还在处理」的唯一信号，保留（但放慢）。
+ */
 @media (prefers-reduced-motion: reduce) {
+  .zzz-login-duo-person,
+  .zzz-login-duo-copy,
+  .zzz-login-archive-img { animation: none; }
+  .zzz-login-duo-bridge .zzz-login-duo-wire { animation: none; }
   .zzz-login-syncbar-wait { animation: none; left: 0; width: 100%; opacity: .5; }
-  .zzz-login-syncspin-on svg { animation-duration: 3s; }
+  .zzz-login-spinner { animation-duration: 1.6s; }
 }
