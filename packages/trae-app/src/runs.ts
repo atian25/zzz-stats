@@ -83,6 +83,27 @@ function describeError(error: unknown): string {
   return parts.join(' · ');
 }
 
+/** SDK `login()` 返回的会话里，这里关心的那几个字段。 */
+interface LoginSession {
+  gameUid?: string | null;
+  avatar?: string | null;
+}
+
+/**
+ * 同账号上一次取到的头像（`gameUid → https URL`）。
+ *
+ * 米游社的头像接口是 best-effort：云端偶发超时/风控时 SDK 回 null，页面就退回昵称首字。
+ * 记一份最近的能显著减少「时好时坏」，代价只是一张图几十 KB 的字符串。
+ * 上限 32 条，只存本进程内存，不落盘。
+ */
+const avatarByUid = new Map<string, string>();
+function rememberAvatar(gameUid: unknown, avatar: string): void {
+  const uid = String(gameUid ?? '');
+  if (!uid) return;
+  if (avatarByUid.size > 32 && !avatarByUid.has(uid)) avatarByUid.delete(avatarByUid.keys().next().value as string);
+  avatarByUid.set(uid, avatar);
+}
+
 /** SDK 的 `login`，但把二维码轮询接上重试（见 `resilientFetch`），失败时把码摊开。 */
 const login = async (options: Record<string, unknown>) => {
   /*
@@ -93,7 +114,7 @@ const login = async (options: Record<string, unknown>) => {
   const startedAt = Date.now();
   const onProgress = options.onProgress as ((event: { stage?: string; status?: string }) => unknown) | undefined;
   try {
-    return await sdkLogin({
+    const session = await sdkLogin({
       ...options,
       onProgress: (event: { stage?: string; status?: string }) => {
         if (event?.stage === 'login' && event?.status === 'qr-issued') {
@@ -102,7 +123,26 @@ const login = async (options: Record<string, unknown>) => {
         return onProgress?.(event);
       },
       dependencies: { fetch: resilientFetch(fetch) },
-    });
+    }) as LoginSession;
+    /*
+     * 头像是 SDK 的 **best-effort** 项（`fetchAccountAvatar` 取不到就回 null，不影响登录）。
+     * 这里补两件事：
+     *   1. 拿到就按 gameUid 记一份：米游社那头偶发超时/风控时，下一次同账号还能用上；
+     *   2. 没拿到也留一条日志 —— 页面上的表现是「退回昵称首字」，
+     *      而首字和「代理 404」长得一样，不写清楚就分不出是没取到还是没加载出来。
+     */
+    if (session.avatar) {
+      rememberAvatar(session.gameUid, session.avatar);
+    } else {
+      const cached = session.gameUid ? avatarByUid.get(String(session.gameUid)) : undefined;
+      if (cached) {
+        session.avatar = cached;
+        console.log('[zzz] 本次登录没取到头像，用同账号上一次的');
+      } else {
+        console.log('[zzz] 本次登录没取到头像（SDK best-effort 失败），页面会退回昵称首字');
+      }
+    }
+    return session;
   } catch (error) {
     const detail = describeError(error);
     // 运行时日志是排查现场（`trae-appctl logs runtime`），错误码必须留在这里。
