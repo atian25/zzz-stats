@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.5](https://github.com/atian25/zzz-stats/compare/zzz-stats-sdk-v0.1.4...zzz-stats-sdk-v0.1.5) (2026-12-10)
+
+
+### 修复
+
+* **test:** Chrome profile 清理撞 ENOTEMPTY，给 rm 加退避重试 ([3274f4d](https://github.com/atian25/zzz-stats/commit/3274f4d413d63023d462ac10dd1a64620b02dc77))
+* 二维码轮询容错 + App 放行米哈游 CDN 图标 ([83e6d25](https://github.com/atian25/zzz-stats/commit/83e6d2549ea019cffa2732ab55e193efbbfc86c0))
+
 ## [0.1.4](https://github.com/atian25/zzz-stats/compare/zzz-stats-sdk-v0.1.3...zzz-stats-sdk-v0.1.4) (2026-12-10)
 
 

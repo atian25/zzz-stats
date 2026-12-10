@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/atian25/zzz-stats/compare/zzz-stats-core-service-v0.1.2...zzz-stats-core-service-v0.1.3) (2026-12-10)
+
+
+### 新增
+
+* **core-service:** 登录后立刻播报头像；App 同步态用紧凑头像尺寸 ([553a00a](https://github.com/atian25/zzz-stats/commit/553a00ab06e5009b1c9c7d3e3518469b10fdbf6b))
+
 ## [0.1.2](https://github.com/atian25/zzz-stats/compare/zzz-stats-core-service-v0.1.1...zzz-stats-core-service-v0.1.2) (2026-12-10)
 
 
