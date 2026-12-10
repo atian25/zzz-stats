@@ -113,7 +113,7 @@ try {
  if(chrome.exitCode===null&&chrome.signalCode===null){chrome.kill('SIGTERM');const ended=await Promise.race([exitPromise.then(()=>true),sleep(3000).then(()=>false)]);if(!ended){chrome.kill('SIGKILL');await exitPromise;}}
  check('own Chrome PID gone',()=>assert.throws(()=>process.kill(chrome.pid,0),e=>e.code==='ESRCH'));
  const portClosed=await new Promise(r=>{const socket=connect(port,'127.0.0.1');socket.once('error',e=>r(e.code==='ECONNREFUSED'));socket.once('connect',()=>{socket.destroy();r(false);});});check('own Chrome CDP port released',()=>assert.equal(portClosed,true));
- assert.equal(resolve(profile),resolve(dir,'chrome-profile'));assert.ok(dir.startsWith('/tmp/report-ui-independent-'));await rm(profile,{recursive:true,force:true});
+assert.equal(resolve(profile),resolve(dir,'chrome-profile'));assert.ok(dir.startsWith('/tmp/report-ui-independent-'));/* Chrome 退出瞬间仍在写 profile，Linux 上会撞 ENOTEMPTY；用 rm 自带的退避重试兜住。 */await rm(profile,{recursive:true,force:true,maxRetries:10,retryDelay:200});
  measurements.push({name:'chrome-cleanup',pid:chrome.pid,port,portClosed,signal:chrome.signalCode,exit:chrome.exitCode});
  await writeFile(resolve(dir,'evidence.json'),JSON.stringify({dir,measurements,failures},null,2));console.log(JSON.stringify({dir,measurements,failures},null,2));process.exitCode=failures.length?1:0;
 }

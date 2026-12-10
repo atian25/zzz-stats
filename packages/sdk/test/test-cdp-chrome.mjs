@@ -36,5 +36,6 @@ try {
   // 只删除本脚本 mkdtemp 得到且已核对的 profile，不删除 output 目录或账号产物。
   assert.equal(profile.startsWith(root + '/.cdp-contract-'), true);
   console.log(`清理独立 profile：${profile}`);
-  await rm(profile, { recursive: true, force: true });
+  // Chrome 退出瞬间还在往 profile 里写，Linux 上会撞 ENOTEMPTY；用 rm 自带的退避重试兜住。
+  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
