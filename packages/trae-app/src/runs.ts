@@ -85,8 +85,24 @@ function describeError(error: unknown): string {
 
 /** SDK 的 `login`，但把二维码轮询接上重试（见 `resilientFetch`），失败时把码摊开。 */
 const login = async (options: Record<string, unknown>) => {
+  /*
+   * 「申请二维码…」停多久，取决于这一步的耗时（宿主冷启动 + passport 往返）。
+   * 页面只看到一句话，不知道卡在哪儿，所以在这里留一条带毫秒数的日志：
+   * 服务端几百毫秒而用户等了好几秒，就说明时间花在宿主/端上，不是上游。
+   */
+  const startedAt = Date.now();
+  const onProgress = options.onProgress as ((event: { stage?: string; status?: string }) => unknown) | undefined;
   try {
-    return await sdkLogin({ ...options, dependencies: { fetch: resilientFetch(fetch) } });
+    return await sdkLogin({
+      ...options,
+      onProgress: (event: { stage?: string; status?: string }) => {
+        if (event?.stage === 'login' && event?.status === 'qr-issued') {
+          console.log(`[zzz] 二维码签发用时 ${Date.now() - startedAt}ms`);
+        }
+        return onProgress?.(event);
+      },
+      dependencies: { fetch: resilientFetch(fetch) },
+    });
   } catch (error) {
     const detail = describeError(error);
     // 运行时日志是排查现场（`trae-appctl logs runtime`），错误码必须留在这里。

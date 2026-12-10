@@ -25,6 +25,9 @@ const MAX_FAILURES = 5;
 /** 地址栏里那条数据的锚点：`#run=<runId>`。 */
 const RUN_HASH = /(?:^|[#&])run=([A-Za-z0-9_-]{1,64})/;
 
+/** 本次页面是否已经探活过地址栏锚点（见 `start()`）。 */
+let probedResume = false;
+
 /**
  * 把 `account` 事件里的头像改成本站点的同源代理地址。
  *
@@ -97,10 +100,15 @@ export function createToolAdapter(client: Client): LoginAdapter {
      * 但先要确认这条锚点还活着：内核的 run 只在内存里留 30 分钟，
      * 拿一条已经过期的 runId 去订阅，用户看到的是「这次同步已结束」而不是新二维码，
      * 还得再点一次。这里探一次，过期就抹掉锚点、正常开新的一单。
+     *
+     * **同一个页面只探一次**：探活是一次完整的 MCP 往返（冷启动时尤其慢），
+     * 而用户在这个页面里第二次点「重新同步」时，锚点必然是刚跑完的那条 ——
+     * 再探一遍只会让「申请二维码…」多停几秒，没有任何收益。
      */
     async start() {
       const resumed = readHashRun();
-      if (resumed) {
+      if (resumed && !probedResume) {
+        probedResume = true;
         try {
           const snapshot = await callTool<PollPayload>(client, 'zzz_poll_run', { runId: resumed, afterSeq: 0 });
           if (snapshot.status !== 'missing') return { runId: resumed };
