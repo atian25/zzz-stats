@@ -20,16 +20,23 @@ const MAX_RUNS = 8;
 const REAP_MS = 60 * 1000;
 
 /**
- * 二维码轮询的宿主兜底：passport 对机房出口 IP 会回 `retcode -3503`
- * （「当前设备或网络环境存在风险」，本地实测），而 SDK 0.1.4 是一失败就整次登录作废 ——
- * 用户看到的现象是二维码刚出来两三秒就变黑、倒计时还在走，根本没机会扫。
+ * 二维码轮询的宿主兜底：passport 对机房出口 IP 会随风控回非零 retcode
+ * （本地实测 `-3503`「当前设备或网络环境存在风险」），而 **SDK 0.1.4 是一失败就整次登录作废**——
+ * 用户看到的现象是二维码刚出来就变黑、倒计时还在走，扫码后页面「没反应」。
  *
- * 这里在 fetch 这一层把「过一会儿再查就好」的失败重试掉，二维码与 TTL 都不动。
+ * 这里在 fetch 这一层把「过一会儿再查就好」的失败重试掉，二维码与 TTL 都不动：
+ *   - HTTP 5xx / 429 / 连不上
+ *   - 响应体不是 JSON（网关拦截、空响应）
+ *   - `retcode` 是风控/限流类（`-3503`，以及 `-100`「请求过于频繁」这类系统级错误）
+ * 终态码（`-3501` 二维码已失效）**不重试**：重试也只是把错误拖长。
+ *
  * 之所以放在宿主而不是 SDK：`dependencies.fetch` 本来就是 SDK 留给宿主的注入点，
- * 而 App 只认 npm 上已发布的版本（带重试的那版还没发）。
+ * 而 App 只认 npm 上已发布的版本（带重试的那版还没发，npm 侧也没有发布权限）。
  * **SDK 发布带重试的版本后，这个包装可以整段删掉。**
  */
-const QR_STATUS_RETRY = 6;
+const QR_STATUS_RETRY = 10;
+/** 终态 retcode：重试没有意义（二维码真的失效 / 票据非法）。 */
+const TERMINAL_RETCODES = new Set([-3501]);
 const sleep = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 function resilientFetch(base: typeof fetch): typeof fetch {
@@ -38,24 +45,64 @@ function resilientFetch(base: typeof fetch): typeof fetch {
       : input instanceof URL ? input.href : String((input as Request).url ?? '');
     if (!url.includes('queryQRLoginStatus')) return base(input, init);
     for (let attempt = 0; ; attempt += 1) {
-      const res = await base(input, init);
-      if (attempt >= QR_STATUS_RETRY || init?.signal?.aborted) return res;
-      if (res.ok === false && res.status !== 429 && res.status < 500) return res;
+      let res: Response;
+      try {
+        res = await base(input, init);
+      } catch (error) {
+        // 网络层异常：这次请求根本没拿到响应，原样抛给 SDK 会让整次登录作废。
+        if (attempt >= QR_STATUS_RETRY || init?.signal?.aborted) throw error;
+        console.log(`[zzz] 轮询登录态网络失败（${String((error as Error)?.message ?? error)}），${1000 * (attempt + 1)}ms 后重试`);
+        await sleep(1000 * (attempt + 1));
+        continue;
+      }
+      const retryableHttp = res.ok === false && (res.status === 429 || res.status >= 500);
       const body = await res.clone().json().catch(() => null) as { retcode?: number } | null;
-      const retryable = res.ok === false ? true : body?.retcode === -3503;
-      if (!retryable) return res;
-      console.log(`[zzz] 二维码轮询失败（${res.ok === false ? `HTTP ${res.status}` : `retcode=${body?.retcode}`}），${1000 * (attempt + 1)}ms 后重试`);
+      /*
+       * `retcode === 0` 且有 body 才是正常响应；`null` body 是网关/风控拦截的典型形状，
+       * 直接把「查询登录态失败」抛出去会让人以为是账号问题。
+       */
+      const retryable = retryableHttp || !body
+        || (typeof body.retcode === 'number' && body.retcode !== 0
+          && body.retcode !== -3501 && !TERMINAL_RETCODES.has(body.retcode));
+      if (!retryable || attempt >= QR_STATUS_RETRY || init?.signal?.aborted) return res;
+      const reason = res.ok === false ? `HTTP ${res.status}` : !body ? '非 JSON 响应' : `retcode=${body.retcode}`;
+      console.log(`[zzz] 轮询登录态重试（${reason}），${1000 * (attempt + 1)}ms 后再查`);
       await sleep(1000 * (attempt + 1));
     }
   };
   return wrapped as typeof fetch;
 }
 
-/** SDK 的 `login`，但把二维码轮询接上重试（见 `resilientFetch`）。 */
-const login = (options: Record<string, unknown>) => sdkLogin({
-  ...options,
-  dependencies: { fetch: resilientFetch(fetch) },
-});
+/** 把 SDK 错误里对排查有用的字段摘出来（凭据不进日志）。 */
+function describeError(error: unknown): string {
+  const bag = (error ?? {}) as { code?: unknown; message?: unknown; retcode?: unknown; httpStatus?: unknown };
+  const parts = [String(bag.code ?? 'ERROR')];
+  if (bag.retcode !== undefined) parts.push(`retcode=${String(bag.retcode)}`);
+  if (bag.httpStatus !== undefined) parts.push(`http=${String(bag.httpStatus)}`);
+  parts.push(String(bag.message ?? error ?? ''));
+  return parts.join(' · ');
+}
+
+/** SDK 的 `login`，但把二维码轮询接上重试（见 `resilientFetch`），失败时把码摊开。 */
+const login = async (options: Record<string, unknown>) => {
+  try {
+    return await sdkLogin({ ...options, dependencies: { fetch: resilientFetch(fetch) } });
+  } catch (error) {
+    const detail = describeError(error);
+    // 运行时日志是排查现场（`trae-appctl logs runtime`），错误码必须留在这里。
+    console.error('[zzz] 登录失败', detail);
+    /*
+     * 把码补进错误文案：编排内核只把 `message` 抛给页面，页面弹的是这句话。
+     * 「查询登录态失败（retcode=-3503）」比「查询登录态失败」能省一整轮排查。
+     * 直接改 message 而不是包一层：`code` / `name` 还要被内核用来识别取消。
+     */
+    if (error && typeof error === 'object' && 'message' in error) {
+      const target = error as { message: string };
+      if (typeof target.message === 'string' && !target.message.includes(detail)) target.message = `${target.message}（${detail}）`;
+    }
+    throw error;
+  }
+};
 
 const service = createRunService({
   sdk: { login, collect },

@@ -69,31 +69,3 @@ paint();
 void app.ready.catch(() => {
   // 失败已经由 onError 呈现在页面上，这里只吞掉未处理的 rejection。
 });
-
-/*
- * 临时取证（排查完就删）：把二维码区域的实际 DOM 状态打进控制台。
- * 宿主只给了 `trae-appctl logs console` 这一条读页面的通道，肉眼截图看不出
- * 「图没到」「图到了但没解出来」「被遮罩盖住」三者的区别。
- */
-if (typeof window !== 'undefined') {
-  let last = '';
-  window.setInterval(() => {
-    const wrap = document.querySelector('[data-testid="qr-wrap"]');
-    if (!wrap) return;
-    const img = wrap.querySelector('img');
-    const style = window.getComputedStyle(wrap);
-    const rect = wrap.getBoundingClientRect();
-    const mask = wrap.querySelector('.zzz-login-mask');
-    const snapshot = JSON.stringify({
-      cls: wrap.className,
-      box: `${Math.round(rect.width)}x${Math.round(rect.height)}`,
-      bg: style.backgroundColor,
-      opacity: style.opacity,
-      children: wrap.children.length,
-      img: img ? { len: img.src.length, head: img.src.slice(0, 24), complete: img.complete, natural: `${img.naturalWidth}x${img.naturalHeight}` } : null,
-      mask: mask ? window.getComputedStyle(mask).backgroundColor : null,
-      spinner: !!wrap.querySelector('.zzz-login-spinner'),
-    });
-    if (snapshot !== last) { last = snapshot; console.error('[zzz-dom] qr', snapshot); }
-  }, 800);
-}

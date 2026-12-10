@@ -32,6 +32,13 @@ run 只在内存里保留 30 分钟，链接过期后提示重新同步。
 report 里的 `icons` 值就是 `/icons/<dir>/<id>.png`——能落到站点 origin 是因为 runtime 给
 `mcp-app.html` 注入了 `<base href="<origin>/">`。
 
+**绳匠头像走同源代理，且必须是绝对同源 URL。** 报表包的 `meAvatar` 只认 `^https?://`
+（不认 `data:`），而米游社头像在 `upload-bbs.miyoushe.com`，被同一条 CSP 拦成裂图。
+所以 `web/adapter.ts` 把 `account` 事件里的头像改写成
+`new URL('/avatar?u=<encoded>', document.baseURI).href`，`server/main.ts` 的 `/avatar`
+再按 **https + 米哈游家族域名白名单 + 只收 `image/*` + 1 MB 上限 + 8 秒超时** 去取图并缓存；
+校验不过、取不到一律 404（页面自动退成昵称首字）。**这是一条出站请求入口，按 SSRF 对待。**
+
 **二维码轮询在宿主侧带一层重试**（`src/runs.ts` 的 `resilientFetch`）。passport 对机房出口 IP
 会回 `retcode -3503`「当前设备或网络环境存在风险」，而 SDK 0.1.4 是一次失败就整次登录作废，
 用户看到的是「二维码刚出来两三秒就变黑、倒计时还在走」。等 SDK 发布自带这条重试的版本后，
