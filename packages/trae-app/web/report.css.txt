@@ -1402,24 +1402,41 @@
 }
 .zzz-login-duo-cta {
   appearance: none;
-  margin: 0;
-  padding: 0;
+  margin: 0 -13px;
+  padding: 0 13px;
   border: 0;
-  background: none;
+  border-radius: 999px;
+  background: rgba(245, 192, 74, .2);
   color: var(--zzz-login-accent);
   font: inherit;
   font-size: 14px;
   font-weight: 700;
   line-height: 1.4;
   cursor: pointer;
-  transition: color .15s ease;
+  box-shadow: 0 0 0 6px rgba(245, 192, 74, .2), 0 0 18px rgba(245, 192, 74, .16);
+  transition:
+    background .15s ease,
+    color .15s ease,
+    box-shadow .18s ease,
+    transform .12s ease;
+}
+.zzz-login-duo-cta::after {
+  content: "\2192";
+  margin-left: 7px;
+  font-weight: 800;
 }
 .zzz-login-duo-cta:hover:not(:disabled) {
   color: #ffd977;
+  background: rgba(245, 192, 74, .3);
+  box-shadow: 0 0 0 6px rgba(245, 192, 74, .3), 0 0 24px rgba(245, 192, 74, .32);
+}
+.zzz-login-duo-cta:active:not(:disabled) {
+  transform: translateY(1px);
 }
 .zzz-login-duo-cta:disabled {
   opacity: .45;
   cursor: default;
+  box-shadow: 0 0 0 6px rgba(245, 192, 74, .1);
 }
 .zzz-login-duo-slot {
   width: var(--duo-slot);

@@ -275,6 +275,11 @@
     失败时码留在原位但 `blur + brightness + opacity` 失效、**停掉转圈**（转圈＝仍在处理），
     过期后原位出现「刷新二维码」。**不要把二维码弹窗加回来，也不要恢复底部整宽 CTA。**
   - **入口是四态双人卡片：idle / connecting / syncing / linked（不再挂英文状态标签）。**
+    `syncing` 在 App 里直接用 `linked` 的紧凑头像尺寸（`packages/trae-app/web/app.css.txt`
+    按 72/64/56/52 三档对齐）：报表包只在 `linked` 收缩 `--duo-slot`，否则会出现「头像先大后小跳一下」。
+    未关联时那一行「开启专属调频档案」**必须是胶囊按钮的样子**（金底 + 小箭头 + hover 发光），
+    只是一行金字会被当成说明文字。它的竖向留白靠 `box-shadow` 扩散画，**不要用 padding 或负 margin**——
+    `login-browser.mjs` 的 `name row top` 断言会当场挂（踩过一次）。
     左代理人、中问候、右绳匠，**四态共用同一副骨架**，变化只发生在右格
     （关联入口 → 二维码 → 绳匠头像）与连线状态；不要做「头像从中间挪到左侧」那种跳位。
     **左右两列是同一副 Grid 行轨道**（`.zzz-login-duo-person` / `.zzz-login-duo-right`
@@ -407,10 +412,11 @@
   模型侧只有 `zzz_start_scan` / `zzz_query_run` / `zzz_get_summary` / `zzz_cancel_run`，
   仍然全过归属检查：分享链路只影响页面看报表，不扩大模型侧的读取范围。
   `zzz_start_scan` 立即返回 `runId`，不等扫码；摘要是 ≤2KB 的文字，别把整份 report 塞给模型。
-- **`src/vendor/core-service.mjs` 是 `packages/core-service/index.mjs` 的「原样复制」，会漂移。**
-  上游改了要重新 `cp` 一次并同步 `core-service.d.mts` 的 `RunState`。漏同步的症状是**静默丢字段**：
-  上游加的 `avatar` 没进 App，`account` 事件里就没有头像，卡片退到昵称首字兜底，
-  不报错、不告警。改上游事件字段时把这条当检查项。
+- **App 直接用 npm 上的 `@atian25/zzz-stats-core-service`，不再放 vendored 副本。**
+  以前 `src/vendor/core-service.mjs` 是手工 `cp` 的，上游改了要记得再 `cp` 一次并同步 `.d.mts`；
+  漏同步的症状是**静默丢字段**（上游加的 `avatar` 没进 App，卡片退到昵称首字兜底，不报错不告警）。
+  那个包**不带类型**，类型在 `src/types/core-service.d.ts` 手写声明——上游加了事件字段，
+  这个声明也要跟着加，否则同样的静默丢字段会以另一种方式回来。
 - **米哈游 CDN 的图标不能靠「声明 CSP」放行，必须走本站点同源路由。**
   页面资源跑在 `trae-mcp-app://` 沙箱里，宿主默认 `img-src` 只有
   `'self' data: blob: <站点 origin>`，CDN 图标会被整批拦成破图；但把域名写进

@@ -1,16 +1,17 @@
 /**
  * App 侧的采集编排：把「一次扫码 → 取数 → 报表数据」跑起来，并按用户隔离。
  *
- * 编排内核是 `vendor/core-service.mjs`（与本地 Web 服务、CLI 共用同一份实现）：
+ * 编排内核是 `@atian25/zzz-stats-core-service`（与本地 Web 服务、CLI 共用同一份实现）：
  * run 表、登录/取数流程、进度事件、TTL 回收、凭据脱敏都在里面。
+ * 以前这里放的是手工 cp 过来的副本，源码一改就得记得重新 cp（漏过一次，头像字段因此丢了）。
  *
  * 这个宿主**不注入 sessions**，所以每次都是重新扫码。那是刻意的：
  * App 是多人共用的服务，没有「浏览器标签页」这种可复用的会话边界，
  * 一旦做了全局登录态缓存，B 打开应用点一下就能看到 A 的抽卡记录。
  */
 import { collect, login as sdkLogin } from '@atian25/zzz-stats-sdk';
-import { createRunService } from './vendor/core-service.mjs';
-import type { RunEvent, RunState } from './vendor/core-service.mjs';
+import { createRunService } from '@atian25/zzz-stats-core-service';
+import type { RunEvent, RunState } from '@atian25/zzz-stats-core-service';
 import { prepareReport } from './report.js';
 
 /** 结束的 run 保留 30 分钟：够用户关掉面板再回来看到刚才那份报表。 */
