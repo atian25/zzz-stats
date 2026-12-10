@@ -144,6 +144,18 @@ export function createToolAdapter(client: Client): LoginAdapter {
         onConnection?.('connected');
         for (const event of snapshot.events ?? []) {
           if (event.seq > seq) seq = event.seq;
+          // 临时取证（排查完就删）：把每条事件的名字/阶段/二维码长度打进控制台。
+          if (logged < 40) {
+            logged += 1;
+            const data = event.data as { label?: unknown; dataUrl?: unknown; message?: unknown };
+            console.error('[zzz-evt]', JSON.stringify({
+              seq: event.seq,
+              type: event.type,
+              label: typeof data?.label === 'string' ? data.label : null,
+              qrLen: typeof data?.dataUrl === 'string' ? data.dataUrl.length : null,
+              message: typeof data?.message === 'string' ? data.message.slice(0, 120) : null,
+            }));
+          }
           // `seq` 必须带回去：组件按 `data.seq` 去重，丢了就会重放同一批事件。
           emit({ type: event.type, data: { ...event.data, seq: event.seq } });
         }
