@@ -10,7 +10,9 @@
 | 一次采集的编排（run 表、登录/取数、事件、TTL、脱敏） | `src/vendor/core-service.mjs`（复制自仓库 `packages/core-service/index.mjs`，那个包没发布到 npm，云端只能用 registry 上的包） |
 | 登录与取数 | `@atian25/zzz-stats-sdk`（只用 `channel: 'node'`） |
 | 报表数据 | `@atian25/zzz-stats-report` 的 `computeReport` + CDN 图标解析器，见 `src/report.ts` |
-| 报表 UI | 报表包的 React 组件 `ZzzReport`，见 `web/app.tsx` |
+| 报表 UI | 报表包的完整流程组件 `ZzzStatsApp`（通讯卡 + 报表与本地服务同一套），见 `web/app.tsx` |
+| 页面与宿主的通信 | 把 MCP 的 `zzz_poll_run` / `zzz_get_report` 接成报表包的 `LoginAdapter`（事件语义原样透传，不自己造阶段），见 `web/adapter.ts` |
+| 首屏示例档案与代理人 | 构建期由 `scripts/sync-assets.mjs` 从 `fixtures/{baseline,multigold}`（脱敏）+ 包内立绘生成 `web/demo.ts`，不扫码也能看到完整档案 |
 
 工具面：模型侧 `zzz_start_scan` / `zzz_query_run` / `zzz_get_summary` / `zzz_cancel_run`；
 页面侧 `zzz_poll_run` / `zzz_get_report`（二维码与完整报表不给模型）。发起、扫码与取消只认请求里的

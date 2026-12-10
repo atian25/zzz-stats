@@ -1644,36 +1644,33 @@
 .zzz-login-duo-meta .zzz-login-duo-iconbtn[data-testid=reissue-qr]:hover:not(:disabled) {
   background: rgba(245, 192, 74, .12);
 }
-.zzz-login-duo-meslot {
-  position: relative;
-  width: var(--duo-slot);
-  height: var(--duo-slot);
-  display: grid;
-  place-items: center;
+.zzz-login-duo-namerow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
 }
 .zzz-login-duo-badge {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 22px;
-  height: 22px;
+  appearance: none;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--zzz-login-edge);
+  border: 0;
   border-radius: 50%;
-  background: #202027;
+  background: none;
   color: var(--zzz-login-dim);
   cursor: pointer;
-  transition:
-    color .15s ease,
-    border-color .15s ease,
-    background .15s ease;
+  transition: color .15s ease;
+}
+.zzz-login-duo-badge svg {
+  display: block;
 }
 .zzz-login-duo-badge:hover:not(:disabled) {
   color: var(--zzz-login-accent);
-  border-color: rgba(245, 192, 74, .5);
-  background: #26262f;
 }
 .zzz-login-duo-badge:disabled {
   opacity: .45;

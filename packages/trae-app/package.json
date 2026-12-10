@@ -18,7 +18,7 @@
     "sync:assets": "node scripts/sync-assets.mjs"
   },
   "dependencies": {
-    "@atian25/zzz-stats-report": "^0.1.0",
+    "@atian25/zzz-stats-report": "^0.1.2",
     "@atian25/zzz-stats-sdk": "^0.1.2",
     "@byted-trae/trae-app-kit": "0.1.0",
     "@modelcontextprotocol/ext-apps": "2.0.3",

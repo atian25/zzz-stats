@@ -7,7 +7,7 @@
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { mountApp } from '@byted-trae/trae-app-kit/web';
-import { initial, stateSchema } from '../shared/schema.js';
+import { stateSchema } from '../shared/schema.js';
 import type { AppState } from '../shared/schema.js';
 import { Root } from './app.js';
 import appCss from './app.css.txt';
@@ -38,11 +38,9 @@ const root = createRoot(host);
 let client: PageClient | null = null;
 const getClient = (): PageClient | null => client;
 
-const paint = (state: AppState): void => {
-  root.render(createElement(Root, { client: getClient, state }));
+const paint = (): void => {
+  root.render(createElement(Root, { client: getClient }));
 };
-
-paint(initial);
 
 const app = mountApp<AppState>({
   name: 'trae-app',
@@ -65,6 +63,9 @@ const app = mountApp<AppState>({
 });
 
 client = app as unknown as PageClient;
+// 先画一帧带 client 的：`Root` 只在拿到 client 之后才挂 `ZzzStatsApp`，
+// 否则首次握手期间会一直停在「正在连接宿主」。
+paint();
 void app.ready.catch(() => {
   // 失败已经由 onError 呈现在页面上，这里只吞掉未处理的 rejection。
 });
