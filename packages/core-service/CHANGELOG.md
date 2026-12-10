@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/atian25/zzz-stats/compare/zzz-stats-core-service-v0.1.1...zzz-stats-core-service-v0.1.2) (2026-12-10)
+
+
+### 修复
+
+* **release:** core-service 补 repository 字段 ([a975f7f](https://github.com/atian25/zzz-stats/commit/a975f7fc431c1e32b9b57b7f2c5cb2480a11c513))
+
 ## [0.1.1](https://github.com/atian25/zzz-stats/compare/zzz-stats-core-service-v0.1.0...zzz-stats-core-service-v0.1.1) (2026-12-10)
 
 
