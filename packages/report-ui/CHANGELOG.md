@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.1...zzz-stats-report-v0.1.2) (2026-12-10)
+
+
+### 新增
+
+* **report:** 首页双人通讯卡改为紧凑三列，接入绳匠头像 ([60100e6](https://github.com/atian25/zzz-stats/commit/60100e6630c34200396ff23a6d4068e1cf199258))
+* 首页通讯卡重做 + 绳匠头像 + core-service 发布 ([e98b147](https://github.com/atian25/zzz-stats/commit/e98b147e640aff1870370e7901e6411c3100f68c))
+
 ## [0.1.1](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.0...zzz-stats-report-v0.1.1) (2026-12-10)
 
 

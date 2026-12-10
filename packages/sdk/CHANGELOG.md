@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.4](https://github.com/atian25/zzz-stats/compare/zzz-stats-sdk-v0.1.3...zzz-stats-sdk-v0.1.4) (2026-12-10)
+
+
+### 新增
+
+* **sdk:** 登录时取米游社账号头像，随 account 事件透传给宿主 ([5613d96](https://github.com/atian25/zzz-stats/commit/5613d96e22ab42dfaa8350f1f7fc4afb98510ba9))
+* 首页通讯卡重做 + 绳匠头像 + core-service 发布 ([e98b147](https://github.com/atian25/zzz-stats/commit/e98b147e640aff1870370e7901e6411c3100f68c))
+
 ## [0.1.3](https://github.com/atian25/zzz-stats/compare/zzz-stats-sdk-v0.1.2...zzz-stats-sdk-v0.1.3) (2026-12-10)
 
 
