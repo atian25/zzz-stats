@@ -26,7 +26,7 @@ run 上存的是**原始采集数据**，`/report` 每次请求都拿它现调�
 
 ## 流程与边界
 
-首页由报表 SDK 的 `ZzzStatsApp` React 组件生成，不读取其他用户的运行。点按钮后通过 HTTP adapter 创建独立 run，SSE 显示 QR、SDK 有效期与进度；扫码后遮住旧码。完成后通过 `/api/report?runId=` 获取校验后的数据并在当前页面内联 `ZzzReport`，不再强制跳转。独立 `/report?runId=` 页面仍可使用。旧 index.html/app.js/style.css 保留迁移记录，不再由首页执行。
+首页由报表 SDK 的 `ZzzStatsApp` React 组件生成，不读取其他用户的运行。它是一张**双人通讯卡片**（左代理人 / 中连接 / 右绳匠）：点「关联绳匠」后通过 HTTP adapter 创建独立 run，SSE 显示 QR、SDK 有效期与进度；扫码后二维码原地换成绳匠头像，没有弹窗，也没有底部整宽按钮。完成后通过 `/api/report?runId=` 获取校验后的数据并在当前页面内联 `ZzzReport`，不再强制跳转。独立 `/report?runId=` 页面仍可使用。旧 index.html/app.js/style.css 保留迁移记录，不再由首页执行。
 
 每个 run 的状态、事件流和报表通过 runId 定位；缺少 runId 不猜「最新一个」。满并发返回 503，不取消别人。runId 不是访问鉴权，不要公开他人的报表地址。
 
