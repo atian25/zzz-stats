@@ -492,8 +492,12 @@
   能部署、只删 `runtime/src/` 也能部署，**页面 1.7MB 本身不是问题**（实测能部署）。
 - **报表包的资产必须在构建期内联**，不能用运行时 `require.resolve`：发布包不含 `node_modules`。
   所以 `scripts/sync-assets.mjs` 把 `report-ui` 的 `styles.css` 抄成 `web/report.css.txt`、
-  把 `assets/config/report.json` 抄成 `src/vendor/report-config.ts`。升级报表包之后要重跑
+  把 `assets/config/report.json` 抄成 `src/vendor/report-config.ts`。改过 `report-ui` 之后要重跑
   （`npm run build` 与 `prepare:release` 都会先跑一次）。
+- **trae-app 的 `@atian25/zzz-stats-report` 是 `file:../report-ui`**，不是注册表版本：
+  改完报表包直接构建即可，**不要**再去等 release-please 发 npm、也不要在 `package.json` 里
+  手写 `^0.1.x`。`sync-assets.mjs` 会先跑一次 `report-ui` 的 build（否则读到的是上一次的
+  `dist`），产物随 app 一起打包。报表包**仍然照常发 npm**，那是给仓库外的消费方用的。
 - **样式只能以文本注入 `<style>`**：构建器用 esbuild 默认配置把 `web/main.ts` 打成单文件，
   `import './x.css'` 的产物不会被 HTML 引用，实测直接丢样式。
 - **图标走 CDN**（`icons-cdn` 解析器），不是包里 0.1.0 的 base64 内联：report 要经 MCP 传给页面，
