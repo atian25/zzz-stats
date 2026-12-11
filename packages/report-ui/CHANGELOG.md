@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.7](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.6...zzz-stats-report-v0.1.7) (2026-12-11)
+
+
+### 修复
+
+* **report:** 待确认时中间改为代理人提醒，不再三处重复同一句提示 ([f5b7a47](https://github.com/atian25/zzz-stats/commit/f5b7a4750160cc5935ddd2a4777c13fe22f76aa0))
+
 ## [0.1.6](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.5...zzz-stats-report-v0.1.6) (2026-12-11)
 
 
