@@ -44,7 +44,13 @@ const appArgs = appIndex >= 0 ? ['--app-id', rest[appIndex + 1]] : [];
 
 // 报表包的 CSS / 配置在构建期被内联进产物，先同步再打包，避免发出去的是上一版样式。
 run('node', ['scripts/sync-assets.mjs'], undefined);
-run('npx', ['trae-app', 'prepare-release', target, ...appArgs], undefined);
+/*
+ * 直接用 node_modules/.bin 里的 CLI，不走 `npx`：Kit 是 devDependency，
+ * `npx` 那层只会多一次「本地找不到再去仓库问」的解析（还会把真正的报错包成
+ * `Command failed: npx trae-app ...`，看不出是 Kit 自己的校验失败）。
+ */
+const kitBin = resolve('node_modules', '.bin', 'trae-app');
+run(kitBin, ['prepare-release', target, ...appArgs], undefined);
 
 const dead = join(target, 'source', 'runtime', 'src');
 if (!existsSync(dead)) {
