@@ -38,7 +38,7 @@ SDK 不保存采集产物、二维码或短信中转文件，不监听 stdin，�
 
 以下是 `1c8d7aa` 的历史快照，不描述已修改工作区。该基线包为 `@atian25/zzz-stats-sdk@0.1.0`，`private: true`；各项状态按本轮实现标记。
 
-- 基线根入口 **18 个导出**：collectData、collectFiles、buildMeta、sortVersionsDesc、chunk、MAX_VERS、REQUEST_GAP_MS、loginWithQr、resolveGameUid、cookiesFromSetCookie、loginByQrNode、collectViaNode、loginByQrBrowser、collectViaBrowser、closeBrowserSession、createNodeTransport、encodeQrDataUrl、dataUrlToBuffer。**已修复：根入口恰好五名，见 §1。**
+- 基线根入口 **18 个导出**：collectData、collectFiles、buildMeta、sortVersionsDesc、chunk、MAX_VERS、REQUEST_GAP_MS、loginWithQr、resolveGameUid、cookiesFromSetCookie、loginByQrNode、collectViaNode、loginByQrBrowser、collectViaBrowser、closeBrowserSession、createNodeTransport、encodeQrDataUrl、dataUrlToBuffer。**已修复：根入口恰好六名（0.1.6 起新增 `restoreSession`），见 §1。**
 - 基线 package exports 有根、`./qr`、`./drivers` **三条**。**已修复：只保留根入口一条。**
 - 基线 drivers 文件 export LOGIN_FRAME_RE、findChrome、chromeArgs、openDriver。**已修复：仅为内部模块导出，无包子路径出口。**
 - 基线 browser 登录文件额外 export smsLogin、loginFlow、collectWithBrowser，以及重复再导出的 MAX_VERS。**已修复：旧 collectWithBrowser 已删除，其余不属于公共入口。**

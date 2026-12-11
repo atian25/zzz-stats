@@ -39,7 +39,7 @@ function browser({loggedIn=false,frame=true,onOpen,qr=true,onEval}={}) {
  if(e.includes('return imgs[0]')) return qr?{src:'data:image/png;base64,FAKE',w:200,h:200}:null;
  return 'clicked';}
  }; }
-await test('根入口恰好五名',async()=>assert.deepEqual(Object.keys(await import('../index.mjs')).sort(),['SdkError','collect','collectData','encodeQrDataUrl','login']));
+await test('根入口恰好六名',async()=>assert.deepEqual(Object.keys(await import('../index.mjs')).sort(),['SdkError','collect','collectData','encodeQrDataUrl','login','restoreSession']));
 for(const [name,options] of [
  ['Node SMS',{channel:'node',login:{method:'sms'}}],['Node 缺 onQr',{}],
  ['Node 刷新',{login:{onQr:()=>{},maxRefresh:1}}],['Node 刷新间隔',{login:{onQr:()=>{},minRefreshGapMs:10}}],
