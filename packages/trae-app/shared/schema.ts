@@ -42,6 +42,8 @@ export const pollOutput = z.object({
   liveCount: z.number(),
   /** true=本人；false=用分享链接打开的别人那一份（只读，事件与二维码不外发）。 */
   owner: z.boolean(),
+  /** 加密登录票据（只有本人、且已经登录过才有）：页面存起来，下次免扫码。 */
+  ticket: z.string().nullable().optional(),
 });
 export type PollPayload = z.infer<typeof pollOutput>;
 

@@ -103,7 +103,9 @@ export function mountBrowserChannel(app: Express): void {
     if (current?.status === 'running') {
       return { runId: current.runId, message: '上一次同步还在进行，请用米游社 App 扫码授权。' };
     }
-    return runs.start(subject);
+    // 页面带来的加密登录票据：能解开就不出二维码，直接复用登录态。
+    const ticket = String((req.body as { ticket?: unknown } | undefined)?.ticket ?? '');
+    return runs.start(subject, ticket || null);
   }));
 
   app.get('/zzz/poll', (req, res) => {
@@ -112,7 +114,15 @@ export function mountBrowserChannel(app: Express): void {
     const subject = sid ? subjectOf(sid) : GUEST;
     const runId = String(req.query.runId ?? '');
     const afterSeq = Number(req.query.afterSeq ?? 0);
-    return reply(res, () => runs.poll(subject, runId, Number.isFinite(afterSeq) ? afterSeq : 0));
+    return reply(res, async () => {
+      const snapshot = await runs.poll(subject, runId, Number.isFinite(afterSeq) ? afterSeq : 0);
+      /*
+       * 票据只回给本人：分享链接的访客拿到也没用（AAD 绑定了发起人的 token），
+       * 但没必要把别人的密文塞进他的响应里。
+       */
+      const ticket = sid && snapshot.owner ? runs.ticketOf(subject) : null;
+      return { ...snapshot, ticket };
+    });
   });
 
   app.get('/zzz/report', (req, res) => {

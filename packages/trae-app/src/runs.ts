@@ -5,14 +5,20 @@
  * run 表、登录/取数流程、进度事件、TTL 回收、凭据脱敏都在里面。
  * 以前这里放的是手工 cp 过来的副本，源码一改就得记得重新 cp（漏过一次，头像字段因此丢了）。
  *
- * 这个宿主**不注入 sessions**，所以每次都是重新扫码。那是刻意的：
- * App 是多人共用的服务，没有「浏览器标签页」这种可复用的会话边界，
- * 一旦做了全局登录态缓存，B 打开应用点一下就能看到 A 的抽卡记录。
+ * 登录态按**浏览器 token**（页面带来的 `x-zzz-session`）复用，不再每次扫码：
+ *   - 服务端内存里存 SDK 的 session（含 Cookie），键是 token；
+ *   - 同时签一张**加密票据**交给页面存 localStorage，服务重启后还能凭它复活；
+ *   - 换浏览器 / 清 localStorage / 票据过期 = 新身份，照样扫码。
+ *
+ * 为什么不是全局缓存：App 是多人共用的服务，只要有「最近一次登录」这种全局槽位，
+ * B 打开点一下就能看到 A 的抽卡记录。票据的 AAD 绑定了 token，搬到别的会话解不开。
  */
 import { collect, login as sdkLogin } from '@atian25/zzz-stats-sdk';
 import { createRunService } from '@atian25/zzz-stats-core-service';
 import type { RunEvent, RunState } from '@atian25/zzz-stats-core-service';
 import { prepareReport } from './report.js';
+import { open as openTicket, seal } from './tickets.js';
+import type { StoredLogin } from './tickets.js';
 
 /** 结束的 run 保留 30 分钟：够用户关掉面板再回来看到刚才那份报表。 */
 const TTL_MS = 30 * 60 * 1000;
@@ -161,11 +167,82 @@ const login = async (options: Record<string, unknown>) => {
   }
 };
 
+/**
+ * 浏览器 token → 已经登录过的 SDK session（含 Cookie，**不出服务端**）。
+ *
+ * 键就是页面带来的 `x-zzz-session`（subject）：换浏览器 / 清掉 localStorage 就是新键，
+ * 仍然要扫码；不会出现「B 点一下看到 A 的数据」的全局槽位。
+ *
+ * 过期判断放在这里而不是交给编排内核：内核只认 `take/keep/drop` 三个动作，
+ * 由宿主决定一份登录态能活多久。Cookie 真过期时内核会捕获 `AUTH_EXPIRED`
+ * 并自动换一张新码让用户扫（见 core-service 的复用回退），这里不用重复处理。
+ */
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+interface CachedLogin { session: LoginSessionRef; expiresAt: number }
+const loginSessions = new Map<string, CachedLogin>();
+/** 浏览器 token → 加密票据（页面自己保管，跨进程重启后还能用）。 */
+const loginTickets = new Map<string, string>();
+
+/** 编排内核借用的 session 形状（`collect()` 只要求这些字段）。 */
+interface LoginSessionRef {
+  channel: 'node';
+  gameUid: string;
+  nickname: string | null;
+  avatar: string | null;
+  region: string;
+  cookieHeader: string;
+  close: () => Promise<void>;
+}
+
+function revive(stored: StoredLogin): LoginSessionRef {
+  return {
+    channel: 'node',
+    gameUid: stored.gameUid,
+    nickname: stored.nickname,
+    avatar: stored.avatar,
+    region: 'prod_gf_cn',
+    cookieHeader: stored.cookie,
+    // 自带 Cookie 的 session 没有连接要关（见 SDK：`collect` 不关闭借入的 session）。
+    close: async () => {},
+  };
+}
+
+/** 从内核给的 session 里摘出能重建票据的字段；缺 `cookieHeader` 就不签。 */
+function sealSession(subject: string, session: LoginSessionRef): string | null {
+  if (!session?.cookieHeader || !/^\d+$/.test(String(session.gameUid ?? ''))) return null;
+  return seal(subject, {
+    gameUid: String(session.gameUid),
+    nickname: session.nickname ?? null,
+    avatar: session.avatar ?? null,
+    cookie: session.cookieHeader,
+  });
+}
+
+const sessions = {
+  take(subject: string): LoginSessionRef | null {
+    const cached = loginSessions.get(subject);
+    if (!cached) return null;
+    if (cached.expiresAt <= Date.now()) { loginSessions.delete(subject); return null; }
+    return cached.session;
+  },
+  keep(subject: string, session: LoginSessionRef): void {
+    if (!subject) return;
+    loginSessions.set(subject, { session, expiresAt: Date.now() + SESSION_TTL_MS });
+    const ticket = sealSession(subject, session);
+    if (ticket) loginTickets.set(subject, ticket);
+  },
+  drop(subject: string): void {
+    loginSessions.delete(subject);
+    loginTickets.delete(subject);
+  },
+};
+
 const service = createRunService({
   sdk: { login, collect },
   channel: 'node',
   maxRuns: MAX_RUNS,
   ttlMs: TTL_MS,
+  sessions,
   validate: (files) => {
     // 采集完先试算一次：数据自相矛盾（fatal）当场失败，不等用户点开报表。
     const checked = prepareReport(files);
@@ -218,8 +295,16 @@ export type StartResult = {
   message: string;
 }
 
-export async function start(subject: string): Promise<StartResult> {
-  const started = await service.start();
+/**
+ * 开一次同步。`ticket` 是页面从 localStorage 带回来的加密登录票据：
+ * 能解开就不出二维码，直接复用登录态取数；解不开/过期就当没有，照常扫码。
+ */
+export async function start(subject: string, ticket?: string | null): Promise<StartResult> {
+  if (ticket && !loginSessions.has(subject)) {
+    const stored = openTicket(subject, ticket);
+    if (stored) loginSessions.set(subject, { session: revive(stored), expiresAt: Date.now() + SESSION_TTL_MS });
+  }
+  const started = await service.start({ sessionId: subject });
   if (!started.ok) return { runId: null, message: started.message };
   owners.set(started.runId, subject);
   latest.set(subject, started.runId);
@@ -227,6 +312,14 @@ export async function start(subject: string): Promise<StartResult> {
     runId: started.runId,
     message: '同步已开始。请在应用面板里用米游社 App 扫码授权，授权后会自动取数并展示调频档案。',
   };
+}
+
+/**
+ * 这个浏览器 token 对应的加密票据（没登录过就是 null）。
+ * 页面把它存进 localStorage，下次点「开启」时带回来，省掉一次扫码。
+ */
+export function ticketOf(subject: string): string | null {
+  return loginTickets.get(subject) ?? null;
 }
 
 /**

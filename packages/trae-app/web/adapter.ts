@@ -96,6 +96,29 @@ function getSessionId(): string {
 }
 
 /**
+ * 登录票据：服务端加密后下发，页面只负责保管，读不出米游社 Cookie。
+ * 有票据时点「开启」就不再出二维码；服务重启/换浏览器/过期会自动回退扫码。
+ */
+const TICKET_KEY = 'zzz-login-ticket';
+
+function readTicket(): string | null {
+  try {
+    return window.localStorage.getItem(TICKET_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function saveTicket(ticket: string | null | undefined): void {
+  if (!ticket) return;
+  try {
+    window.localStorage.setItem(TICKET_KEY, ticket);
+  } catch {
+    // 存不下就下次再扫，不影响这次同步。
+  }
+}
+
+/**
  * 同源/跨源都用这一条：服务端只认 `x-zzz-session`，前端不持有任何环境凭据。
  *
  * 服务端把业务失败写成 `{ error }`（HTTP 400），这里原样抛出去，
@@ -169,7 +192,8 @@ export function createHttpAdapter(): LoginAdapter {
         }
         writeHashRun(null);
       }
-      const started = await post<{ runId: string | null; message: string }>('/start');
+      const ticket = readTicket();
+      const started = await post<{ runId: string | null; message: string }>('/start', ticket ? { ticket } : {});
       if (!started?.runId) throw new Error(started?.message || '没能开始这次同步');
       startedRun = started.runId;
       writeHashRun(started.runId);
@@ -225,6 +249,8 @@ export function createHttpAdapter(): LoginAdapter {
         if (!alive) return;
         failures = 0;
         onConnection?.('connected');
+        // 登录成功那一刻服务端就会带上票据（之后每次轮询都会重发同一张）。
+        saveTicket(snapshot.ticket);
         for (const event of snapshot.events ?? []) {
           if (event.seq > seq) seq = event.seq;
           const data: Record<string, unknown> = { ...(event.data as Record<string, unknown>), seq: event.seq };

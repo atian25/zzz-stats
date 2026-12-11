@@ -127,7 +127,8 @@ export default defineApp({
       description:
         '打开应用面板，让用户用米游社 App 扫码同步《绝区零》调频记录（抽卡记录）。'
         + '扫码与采集都在面板里完成（Node 服务自己的页面通道），本工具不创建采集任务，立即返回；'
-        + '用户同步完之后用 zzz_get_summary 读取统计摘要。每次同步都需要用户重新扫码。',
+        + '用户同步完之后用 zzz_get_summary 读取统计摘要。'
+        + '同一浏览器在票据有效期内会复用登录态，不必每次扫码。',
       input: z.object({}),
       output: startOutput,
       visibility: ['model', 'app'],

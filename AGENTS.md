@@ -396,8 +396,15 @@
 - **它不在 pnpm workspace 里**（`pnpm-workspace.yaml` 有 `!packages/trae-app`），用自己的
   `package-lock.json` 和 npm 安装的 `node_modules`：云端只认 npm 锁文件，混进 workspace 就会
   出现「本地跑得起来、发布包里是另一份依赖图」。
-- **不注入 `sessions`，所以每次都重新扫码**。App 没有「浏览器标签页」这种可复用的会话边界，
-  一旦做全局登录态缓存，B 打开应用点一下就能看到 A 的抽卡记录。
+- **登录态按浏览器 token 复用，但不是全局缓存**：`src/runs.ts` 给 core-service 注入
+  `sessions` 存储，键是页面带来的 `x-zzz-session`（subject），内存里放 SDK 的 session（含 Cookie，
+  不出服务端）；同时用 `src/tickets.ts` 签一张 **AES-256-GCM 加密票据**下发，页面存 localStorage，
+  下次点「开启」带回来，服务重启后也能复活，`AUTH_EXPIRED` 时内核会自动换新码。
+  换浏览器 / 清 localStorage / 票据过期（7 天）= 新身份，照样扫码；
+  票据的 AAD 绑定 token，搬到别的会话解不开。**不要改成全局「最近一次登录」槽位**：
+  那样 B 点一下就能看到 A 的抽卡记录。
+  密钥取环境变量 `ZZZ_TICKET_KEY`（32 字节 hex/base64）；没配就每个进程随机一把，
+  票据在重启后失效（行为退回「每次都扫码」，不报错）。
 - **页面只有一条通道：同源 HTTP `/zzz/*`，宿主内外完全一致。**
   这个 App 本来就是一个 Node 服务，宿主里只是多了一个 MCP 客户端用来跟 bot 对话，
   采集链路（二维码、进度、报表）没有理由分成两套。以前那套「宿主走 `callTool`、
