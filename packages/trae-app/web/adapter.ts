@@ -1,25 +1,23 @@
 /**
- * 页面侧的采集适配器：把报表包的 `LoginAdapter` 契约接到本 App 的 MCP 工具上。
+ * 页面侧的采集适配器：直接把报表包的 `LoginAdapter` 契约接到 Node 服务的同源 HTTP 接口。
  *
- * 报表包只认三个方法（start / subscribe / getReport），**不认识 HTTP、SSE 或本 App 的
- * 工具名**。本地 Web 服务用 `createHttpAdapter` 走 SSE，这里换成轮询
- * `zzz_poll_run`：宿主只给了 `callTool`，没有长连接。
+ * 宿主内的 iframe 与浏览器打开的页面走的是**同一份实现、同一套接口**：
+ * 这个 App 本来就是一个 Node 服务，宿主只是多了一个 MCP 客户端用来跟 bot 对话，
+ * 采集链路（二维码、进度、报表）没有必要分成两条。
  *
- * 事件语义完全沿用执行内核：`events` 是 core-service 原样的 seq/type/data，
- * 报表包的 `ZzzStatsApp` 会再按 `seq` 去重。所以这里**不自己造阶段**，
- * 只在 run 结束时把「内核状态」翻译成组件认识的三条终止事件：done / error / cancelled。
+ * 报表包只认三个方法（start / subscribe / getReport），不认识 HTTP、SSE 或工具名；
+ * 这里用轮询实现 subscribe（`/zzz/poll` 返回增量事件），语义完全沿用执行内核：
+ * `events` 是 core-service 原样的 seq/type/data，报表包会按 seq 去重。
+ * 所以这里**不自己造阶段**，只在 run 结束时把内核状态翻译成 done / error / cancelled。
  */
 import type { LoginAdapter, LoginEvent, Report } from '@atian25/zzz-stats-report';
 import type { PollPayload } from '../shared/schema.js';
 
-/** 轮询间隔：一次采集 1~2 分钟，1.2 秒足够顺滑，也不会把宿主刷爆。 */
+/** 轮询间隔：一次采集 1~2 分钟，1.2 秒足够顺滑，也不会把服务刷爆。 */
 const POLL_MS = 1200;
-/**
- * 单次轮询的超时。宿主的 `callTool` 没有取消口，卡住就永远不会 resolve——
- * 不设上限的表现是「二维码出现一次后一直转圈」，用户看不到任何错误。
- */
+/** 单次轮询的超时：卡住就永远不会 resolve，表现成「一直转圈」而没有任何错误。 */
 const POLL_TIMEOUT_MS = 12000;
-/** 连续这么多次拉不到进度就认输，把错误摆到面板上，而不是无限转圈。 */
+/** 连续这么多次拉不到进度就认输，把错误摆到面板上。 */
 const MAX_FAILURES = 5;
 
 /** 地址栏里那条数据的锚点：`#run=<runId>`。 */
@@ -27,6 +25,16 @@ const RUN_HASH = /(?:^|[#&])run=([A-Za-z0-9_-]{1,64})/;
 
 /** 本次页面是否已经探活过地址栏锚点（见 `start()`）。 */
 let probedResume = false;
+
+/**
+ * 本页面真正发起（而不是续上锚点）的那条 run。
+ * 只有它需要在宿主内挂到 TRAE 账号上；用分享链接打开别人的档案时不该去认领。
+ */
+let startedRun: string | null = null;
+
+export function startedHere(runId: string): boolean {
+  return startedRun === runId;
+}
 
 export interface Client {
   callTool(args: { name: string; arguments: Record<string, unknown> }): Promise<unknown>;
@@ -47,7 +55,35 @@ export async function callTool<T>(client: Client, name: string, args: Record<str
   return structured as T;
 }
 
-/** 读地址栏里的 runId：带 `#run=` 打开时用它把这条档案找回来。 */export function readHashRun(): string | null {
+/**
+ * 同源请求：页面与服务在同一个 origin 下，会话身份靠服务端种下的 httpOnly cookie，
+ * 前端不持有任何凭据。
+ *
+ * 服务端把业务失败写成 `{ error }`（HTTP 400），这里原样抛出去，
+ * 面板上看到的就是「二维码失效」这类具体原因，而不是「请求失败」。
+ */
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(`/zzz${path}`, {
+    credentials: 'same-origin',
+    cache: 'no-store',
+    ...init,
+  });
+  const data = await response.json().catch(() => null) as (T & { error?: string }) | null;
+  if (!response.ok) throw new Error(data?.error ?? `请求失败（HTTP ${response.status}）`);
+  if (!data) throw new Error('服务没有返回内容，请稍后重试。');
+  return data;
+}
+
+function post<T>(path: string, body: Record<string, unknown> = {}): Promise<T> {
+  return request<T>(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+/** 读地址栏里的 runId：带 `#run=` 打开时用它把这条档案找回来。 */
+export function readHashRun(): string | null {
   const matched = RUN_HASH.exec(window.location.hash || '');
   return matched ? matched[1] : null;
 }
@@ -68,7 +104,7 @@ export function writeHashRun(runId: string | null): void {
   }
 }
 
-export function createToolAdapter(client: Client): LoginAdapter {
+export function createHttpAdapter(): LoginAdapter {
   return {
     /**
      * 带 `#run=` 打开时**不再新开一次扫码**：直接把这条 runId 交给组件，
@@ -78,24 +114,24 @@ export function createToolAdapter(client: Client): LoginAdapter {
      * 拿一条已经过期的 runId 去订阅，用户看到的是「这次同步已结束」而不是新二维码，
      * 还得再点一次。这里探一次，过期就抹掉锚点、正常开新的一单。
      *
-     * **同一个页面只探一次**：探活是一次完整的 MCP 往返（冷启动时尤其慢），
-     * 而用户在这个页面里第二次点「重新同步」时，锚点必然是刚跑完的那条 ——
-     * 再探一遍只会让「申请二维码…」多停几秒，没有任何收益。
+     * **同一个页面只探一次**：用户在这个页面里第二次点「重新同步」时，
+     * 锚点必然是刚跑完的那条，再探一遍只会让「申请二维码…」多停几秒。
      */
-    async start() {
+    async start(options) {
       const resumed = readHashRun();
       if (resumed && !probedResume) {
         probedResume = true;
         try {
-          const snapshot = await callTool<PollPayload>(client, 'zzz_poll_run', { runId: resumed, afterSeq: 0 });
+          const snapshot = await request<PollPayload>(`/poll?runId=${encodeURIComponent(resumed)}&afterSeq=0`, { signal: options?.signal });
           if (snapshot.status !== 'missing') return { runId: resumed };
         } catch {
           // 查不到就按新的一单处理，不把用户卡在过期锚点上。
         }
         writeHashRun(null);
       }
-      const started = await callTool<{ runId: string | null; message: string }>(client, 'zzz_start_scan', {});
+      const started = await post<{ runId: string | null; message: string }>('/start');
       if (!started?.runId) throw new Error(started?.message || '没能开始这次同步');
+      startedRun = started.runId;
       writeHashRun(started.runId);
       return { runId: started.runId };
     },
@@ -127,14 +163,14 @@ export function createToolAdapter(client: Client): LoginAdapter {
           schedule();
           return;
         }
-        emit({ type: 'error', data: { message: '连不上宿主，请重新开始一次同步。' } });
+        emit({ type: 'error', data: { message: '连不上服务，请重新开始一次同步。' } });
       };
       const tick = async () => {
         let snapshot: PollPayload;
         let timeout = 0;
         try {
           snapshot = await Promise.race([
-            callTool<PollPayload>(client, 'zzz_poll_run', { runId, afterSeq: seq }),
+            request<PollPayload>(`/poll?runId=${encodeURIComponent(runId)}&afterSeq=${seq}`),
             new Promise<never>((_, reject) => {
               timeout = window.setTimeout(() => reject(new Error(`拉取进度超时（${POLL_TIMEOUT_MS}ms）`)), POLL_TIMEOUT_MS);
             }),
@@ -169,23 +205,9 @@ export function createToolAdapter(client: Client): LoginAdapter {
       return () => { alive = false; window.clearTimeout(timer); };
     },
 
-    async getReport(runId: string) {
-      const data = await callTool<{ report: Record<string, unknown> }>(client, 'zzz_get_report', { runId });
+    async getReport(runId: string, options) {
+      const data = await request<{ report: Record<string, unknown> }>(`/report?runId=${encodeURIComponent(runId)}`, { signal: options?.signal });
       return data.report as unknown as Report;
     },
   };
-}
-
-/**
- * 宿主不可用时的只读适配器。
- *
- * 这个页面同时是应用星球的公开入口：直接用链接打开时没有宿主桥，之前会整页变成
- * 「连不上宿主」的错误卡，既看不到内容也截不出上架素材。落地页（代理人、
- * 示例档案）本来就不依赖宿主，所以只把「真的去扫码」这一步拦下来。
- */
-export function createPreviewAdapter(): LoginAdapter {
-  const unavailable = async (): Promise<never> => {
-    throw new Error('这是公开预览页：扫码采集请从 TRAE 的应用入口打开。');
-  };
-  return { start: unavailable, subscribe: () => () => {}, getReport: unavailable };
 }

@@ -178,8 +178,6 @@ const service = createRunService({
 const owners = new Map<string, string>();
 /** 账号 → 最近一次 runId（面板关掉再打开时续上刚才那份）。 */
 const latest = new Map<string, string>();
-/** 账号 → 上一次同步出去的状态，避免每次轮询都写一次账号存储。 */
-const lastStatus = new Map<string, string>();
 
 let reaper: ReturnType<typeof setInterval> | null = null;
 
@@ -229,6 +227,25 @@ export async function start(subject: string): Promise<StartResult> {
     runId: started.runId,
     message: '同步已开始。请在应用面板里用米游社 App 扫码授权，授权后会自动取数并展示调频档案。',
   };
+}
+
+/**
+ * 把一条已完成的 run 挂到 TRAE 账号上。
+ *
+ * 页面采集用的是浏览器 cookie 身份（匿名也能扫码），而对话侧只能用 TRAE 账号身份读；
+ * 宿主里的页面在采集完成后调一次，这份档案才能被 `zzz_get_summary` 查到。
+ *
+ * 只换归属、不看请求者原本身份：runId 是随机的，只出现在本人的页面里；
+ * 分享链接只外发报表，不发二维码与进度。
+ */
+export async function attach(subject: string, runId: string): Promise<{ ok: boolean; message: string; nickname: string | null }> {
+  const id = String(runId ?? '');
+  if (!id || !service.has(id)) return { ok: false, message: '这次同步已结束或不存在。', nickname: null };
+  const state = await service.state(id);
+  if (!state) return { ok: false, message: '这次同步已结束或不存在。', nickname: null };
+  owners.set(id, subject);
+  latest.set(subject, id);
+  return { ok: true, message: '这份调频档案已经可以在对话里查询了。', nickname: state.nickname ?? null };
 }
 
 export type RunStatus = 'missing' | 'running' | 'ready' | 'failed' | 'cancelled';
@@ -375,24 +392,14 @@ export async function cancel(subject: string, runId: string): Promise<{ ok: bool
 }
 
 /** 账号的最近一次 run（面板刚打开时用它决定显示什么）。 */
-export async function resume(subject: string): Promise<{ runId: string; status: RunStatus } | null> {
+export async function resume(subject: string): Promise<{ runId: string; status: RunStatus; nickname: string | null } | null> {
   const runId = latest.get(subject);
   if (!runId) return null;
   const id = owned(subject, runId);
   if (!id) { latest.delete(subject); return null; }
   const state = await service.state(id);
   if (!state) { latest.delete(subject); return null; }
-  return { runId: id, status: statusOf(state) };
-}
-
-/**
- * 需要写账号存储时调它：只有状态真的变了才写，避免每秒一次轮询把存储写爆。
- * @returns 状态是否发生了变化
- */
-export function noteStatus(subject: string, status: string): boolean {
-  if (lastStatus.get(subject) === status) return false;
-  lastStatus.set(subject, status);
-  return true;
+  return { runId: id, status: statusOf(state), nickname: state.nickname ?? null };
 }
 
 /** 一段给模型读的摘要：一两百个字说清「抽了多少、歪不歪、最新几金」。 */

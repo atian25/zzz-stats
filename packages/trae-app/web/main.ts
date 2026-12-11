@@ -1,8 +1,13 @@
 /**
- * 页面入口：连上宿主，把状态交给 React 渲染。
+ * 页面入口。
  *
- * 只调用一次 `mountApp()`（Kit 负责握手、身份、清理）。业务动作全部经
- * `app.callTool` 回到本应用的 HTTP MCP 服务，页面自己不持有任何凭据。
+ * 采集链路只有一条：同源 HTTP（`/zzz/*`），宿主内外完全一致。
+ * `mountApp` 在这里只做两件事：
+ *   - 告诉页面「现在是不是在 TRAE 宿主里」（`app.mode === 'host'`）；
+ *   - 提供宿主里的 MCP 客户端，用于采集完成后把档案挂到 TRAE 账号上给 bot 对话用。
+ *
+ * 浏览器里没有宿主桥（`/api/state` 会 401），那是预期：页面照常渲染，
+ * 扫码、进度、报表都走服务自己的接口。
  */
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -36,15 +41,9 @@ for (const [id, text] of [['shell', appCss], ['report', reportCss]] as const) {
 
 const root = createRoot(host);
 let client: PageClient | null = null;
-/**
- * 只有握手成功才把 client 交出去。
- *
- * 这个页面同时也是应用星球的公开入口：直接用链接打开没有宿主桥，拿到的 `app`
- * 调什么都会失败。此时保持 `false`，页面渲染只读的公开预览（落地页 + 示例档案），
- * 而不是整页换成「连不上宿主」。
- */
-let hostReady = false;
-const getClient = (): PageClient | null => (hostReady ? client : null);
+/** 宿主模式由构建期常量决定（`index.html` 是 web，`mcp-app.html` 是 host）。 */
+let hostMode = false;
+const getClient = (): PageClient | null => (hostMode ? client : null);
 
 const paint = (): void => {
   root.render(createElement(Root, { client: getClient }));
@@ -55,18 +54,19 @@ const app = mountApp<AppState>({
   state: stateSchema,
   render: paint,
   onError(error) {
-    hostReady = false;
-    // 控制台是宿主唯一的取证入口（`logs console` 能读到）。
-    console.warn('[zzz] 连不上宿主，改为公开预览', error);
+    // 浏览器里没有宿主桥，`/api/state` 会 401：采集走 `/zzz` 不受影响。
+    hostMode = false;
+    console.info('[zzz] 没有宿主连接，使用服务自己的 HTTP 通道', error);
     paint();
   },
 });
 
 client = app as unknown as PageClient;
+hostMode = app.mode === 'host';
 paint();
 void app.ready.then(() => {
-  hostReady = true;
+  hostMode = app.mode === 'host';
   paint();
 }).catch(() => {
-  // 失败已经由 onError 处理：页面停在公开预览，动作点击时再说明原因。
+  // 失败已经由 onError 处理：页面继续用 HTTP 通道。
 });

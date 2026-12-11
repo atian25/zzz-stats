@@ -52,10 +52,6 @@ export const progressOutput = z.object({
   error: z.string().nullable(),
 });
 
-export const reportOutput = z.object({
-  report: z.record(z.string(), z.unknown()),
-});
-
 export const summaryOutput = z.object({
   summary: z.string(),
 });
@@ -63,4 +59,11 @@ export const summaryOutput = z.object({
 export const cancelOutput = z.object({
   ok: z.boolean(),
   message: z.string(),
+});
+
+/** 把浏览器里刚完成的 run 挂到 TRAE 账号（宿主内页面采集完成后调一次）。 */
+export const attachOutput = z.object({
+  ok: z.boolean(),
+  message: z.string(),
+  nickname: z.string().nullable(),
 });

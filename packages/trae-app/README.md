@@ -11,16 +11,30 @@
 | 登录与取数 | `@atian25/zzz-stats-sdk`（只用 `channel: 'node'`） |
 | 报表数据 | `@atian25/zzz-stats-report` 的 `computeReport` + CDN 图标解析器，见 `src/report.ts` |
 | 报表 UI | 报表包的完整流程组件 `ZzzStatsApp`（通讯卡 + 报表与本地服务同一套），见 `web/app.tsx` |
-| 页面与宿主的通信 | 把 MCP 的 `zzz_poll_run` / `zzz_get_report` 接成报表包的 `LoginAdapter`（事件语义原样透传，不自己造阶段），见 `web/adapter.ts` |
+| 页面与服务的通信 | 同源 HTTP `/zzz/*`（`server/browser.ts`），把报表包的 `LoginAdapter` 接到轮询接口上（事件语义原样透传，不自己造阶段），见 `web/adapter.ts` |
 | 首屏示例档案与代理人 | 构建期由 `scripts/sync-assets.mjs` 从 `fixtures/{baseline,multigold}`（脱敏）+ 包内立绘生成 `web/demo.ts`，不扫码也能看到完整档案 |
 
-工具面：模型侧 `zzz_start_scan` / `zzz_query_run` / `zzz_get_summary` / `zzz_cancel_run`；
-页面侧 `zzz_poll_run` / `zzz_get_report`（二维码与完整报表不给模型）。发起、扫码与取消只认请求里的
-`subject`，不注入 `sessions`，所以每次都要重新扫码。
+**页面只有一条通道：同源 HTTP，宿主内外一致。** 这个 App 就是一个 Node 服务，
+宿主里只多了一个 MCP 客户端用来跟 bot 对话；采集链路（二维码、进度、报表）不该分两套。
+身份来自服务端种下的 **httpOnly cookie 会话 id**（`web:<sid>`，30 天），与 TRAE 登录身份隔离：
+匿名访客也能扫码，不需要先登录豆包。路径**刻意不放在 `/api` 下**，因为框架会把 `/api`
+前缀整段交给 TRAE 网页登录。
+
+| 接口 | 作用 |
+| --- | --- |
+| `POST /zzz/start` | 开一次同步（同一个人已有在跑的那条就直接复用） |
+| `GET /zzz/poll?runId&afterSeq` | 增量进度；二维码就在 `qr` 事件里 |
+| `GET /zzz/report?runId` | 已完成报表（`#run=` 分享链接也读它，不校验归属） |
+| `POST /zzz/cancel` | 取消正在进行的同步 |
+
+对话侧（MCP）只剩 `zzz_start_scan`（只打开面板，不建 run）/ `zzz_query_run` /
+`zzz_get_summary` / `zzz_cancel_run`，全部按 TRAE 账号 `subject` 做归属检查；
+`runId` 可省略，默认读该账号最近一次同步。
+**宿主里的页面在采集完成后调一次 `zzz_attach_run`**，把这条 run 挂到 TRAE 账号上，
+「登录（扫码）完再对话」才成立；浏览器里没有 MCP 客户端，这一步自然跳过。
 
 **`#run=<runId>` 是分享链接**：已完成的报表不校验归属，任何人打开都能看同一份；
-扫码期间的事件（含二维码）仍只回给发起人，访客的轮询也不会写进他自己的账号状态。
-run 只在内存里保留 30 分钟，链接过期后提示重新同步。
+扫码期间的事件（含二维码）仍只回给发起人。run 只在内存里保留 30 分钟，链接过期后提示重新同步。
 
 **图标不能走米哈游 CDN，也不能去改宿主的 CSP。** 页面资源跑在 `trae-mcp-app://` 沙箱里，
 宿主默认 `img-src` 只有 `'self' data: blob: <站点 origin>`：CDN 图标会被整批拦成破图；

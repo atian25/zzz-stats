@@ -398,20 +398,30 @@
   出现「本地跑得起来、发布包里是另一份依赖图」。
 - **不注入 `sessions`，所以每次都重新扫码**。App 没有「浏览器标签页」这种可复用的会话边界，
   一旦做全局登录态缓存，B 打开应用点一下就能看到 A 的抽卡记录。
+- **页面只有一条通道：同源 HTTP `/zzz/*`，宿主内外完全一致。**
+  这个 App 本来就是一个 Node 服务，宿主里只是多了一个 MCP 客户端用来跟 bot 对话，
+  采集链路（二维码、进度、报表）没有理由分成两套。以前那套「宿主走 `callTool`、
+  浏览器只给只读预览」的分法是错的：浏览器里点一下只会得到「请从 TRAE 打开」。
+  身份来自 `server/browser.ts` 种下的 **httpOnly cookie 会话 id**（`web:<sid>`，30 天），
+  与 TRAE 的 seshat subject 隔离——匿名访客也能扫码，不需要先登录豆包。
+  路径**刻意不放在 `/api` 下**：框架会把 `/api` 前缀整段交给 TRAE 网页登录。
+- **宿主里多一步 `zzz_attach_run`**：页面采集用的是 cookie 身份，对话侧只能用 TRAE 账号身份读，
+  所以宿主里的页面在 `onComplete` 时把这条 run 挂到当前账号上（`runs.attach()`），
+  「登录（扫码）完再对话」才成立。浏览器里没有 MCP 客户端，这一步自然跳过。
+  只认领本页面真正发起的那条（`startedHere()`），用分享链接打开别人的报表时不会去 attach。
 - **发起 / 扫码 / 取消只认请求里的 `subject`**（`packages/core-service` 之外的这一层自己做）：
   `runId → subject` 存在 `src/runs.ts` 里，`start` / `poll` 的本人数 / `progress` / `cancel`
   都先过 `owned()`；run 被 TTL 回收后归属记录一起清掉。**绝不接受参数里的 userId。**
-- **二维码与完整报表只走 `visibility: ['app']` 的工具**（`zzz_poll_run` / `zzz_get_report`）。
-  **页面地址栏用 `#run=<runId>` 指向一条数据**：开始时写、取消时抹，带 hash 打开先「找回这条档案」
-  （在跑就继续显示二维码，已完成直接渲染报表，过期就提示重新同步）。
-  **这条链接是分享链接**：已完成报表（`zzz_get_report` → `sharedReport()`）**不校验归属**，
-  任何人拿到都能看同一份；但**扫码中的事件（含 `qr`）与进度仍然只回给发起人**
-  （`sharedPoll()` 只回状态、不回事件），否则别人能扫到 TA 的登录码、把他的 run 变成自己的数据。
-  访客的轮询**不写账号存储**（`zzz_poll_run` 只在本人才 `persist`），
-  页面按 `poll.owner === false` 显示成只读（不显示二维码、不给「重新同步 / 重新开始」）。
-  模型侧只有 `zzz_start_scan` / `zzz_query_run` / `zzz_get_summary` / `zzz_cancel_run`，
-  仍然全过归属检查：分享链路只影响页面看报表，不扩大模型侧的读取范围。
-  `zzz_start_scan` 立即返回 `runId`，不等扫码；摘要是 ≤2KB 的文字，别把整份 report 塞给模型。
+- **二维码只回给本人，已完成的报表是分享物**：页面地址栏用 `#run=<runId>` 指向一条数据
+  （开始时写、取消时抹，带 hash 打开先「找回这条档案」）。`GET /zzz/report` →
+  `sharedReport()` **不校验归属**，任何人拿到链接都能看同一份；但**扫码中的事件（含 `qr`）
+  与进度仍然只回给发起人**（`sharedPoll()` 只回状态、不回事件），否则别人能扫到 TA 的登录码、
+  把他的 run 变成自己的数据。页面按 `poll.owner === false` 显示成只读。
+- **对话侧只剩 `zzz_start_scan` / `zzz_query_run` / `zzz_get_summary` / `zzz_cancel_run`**，
+  全部过归属检查。`zzz_start_scan` 现在**只负责打开面板**（返回 `runId: null`）——
+  扫码在页面里完成，模型无法替用户展示二维码。`zzz_query_run` / `zzz_get_summary`
+  的 `runId` 可省略，默认读该账号最近一次同步（`zzz_attach_run` 会把它记到 `latest` 上）。
+  摘要是 ≤2KB 的文字，别把整份 report 塞给模型。
 - **App 直接用 npm 上的 `@atian25/zzz-stats-core-service`，不再放 vendored 副本。**
   以前 `src/vendor/core-service.mjs` 是手工 `cp` 的，上游改了要记得再 `cp` 一次并同步 `.d.mts`；
   漏同步的症状是**静默丢字段**（上游加的 `avatar` 没进 App，卡片退到昵称首字兜底，不报错不告警）。
@@ -432,6 +442,9 @@
   `renderer.log` 的 `[TraeApp runtime failed] ... reason: load`，v9 事故实测）。
   另外头像在登录时就有了，`account` 事件却要等 `collect()` 跑完，所以编排内核在进 `collect()`
   之前先发一条只带头像的 `account`（`announceAvatar()`），采集结束再发完整的那条。
+- **页面 fetch 自己的接口要显式放行站点 origin**：`ui.meta.ui.csp.connectDomains` 里写了
+  `https://zzz-stats.traesite.cn`。宿主 iframe 的 `'self'` 未必等于站点 origin，
+  不放行的话宿主里的页面连不上 `/zzz/*`。**换入口域名时这里要同步改。**
 - **二维码轮询的抖动不能作废整次登录**。passport 对机房出口 IP 会回 `retcode -3503`
   （「当前设备或网络环境存在风险」），`-3501` 才是二维码真失效。SDK 侧已按这个分层重试
   （`packages/sdk/login-node.mjs`）；App 还额外在 `src/runs.ts` 的 `resilientFetch` 里兜了一层，

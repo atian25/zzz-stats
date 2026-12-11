@@ -1,9 +1,11 @@
 /**
  * 绝区零调频档案 —— 服务端入口。
  *
- * 两层：
- *   - 模型侧：`zzz_start_scan` / `zzz_query_run` / `zzz_get_summary` / `zzz_cancel_run`
- *   - 页面侧：`zzz_poll_run` / `zzz_get_report`（二维码与完整报表只走这一侧）
+ * 三层：
+ *   - 页面侧：`routes` 挂的同源 HTTP 接口（`server/browser.ts`），宿主内外完全一致；
+ *   - 对话侧：`zzz_query_run` / `zzz_get_summary` / `zzz_cancel_run`（读 TRAE 账号身份）；
+ *   - 桥接：`zzz_attach_run`，宿主内的页面采集完成后把 run 挂到 TRAE 账号，
+ *     让「登录（扫码）完再对话」这条链路成立。
  *
  * 「发起 / 扫码 / 取消」只认当前请求里已验证的 `subject`，**从不接受参数里的 userId**。
  * 例外是**已完成的报表**：`#run=<runId>` 是分享链接，任何人打开都能看那一份
@@ -14,10 +16,11 @@ import { defineApp } from '@byted-trae/trae-app-kit';
 import type { AppToolContext } from '@byted-trae/trae-app-kit';
 import { z } from 'zod';
 import {
-  cancelOutput, initial, pollOutput, progressOutput, reportOutput, startOutput, stateSchema, summaryOutput,
+  attachOutput, cancelOutput, initial, progressOutput, startOutput, stateSchema, summaryOutput,
 } from '../shared/schema.js';
 import type { AppState } from '../shared/schema.js';
 import * as runs from '../src/runs.js';
+import { mountBrowserChannel } from './browser.js';
 // 由 `scripts/sync-assets.mjs` 生成：图标 PNG 的 base64，构建期内联（发布包不含 node_modules）。
 import { iconBytes } from '../src/vendor/icon-bytes.js';
 
@@ -35,7 +38,20 @@ async function persist(context: AppToolContext<AppState>, state: AppState): Prom
   }
 }
 
-const runIdInput = z.object({ runId: z.string().min(1).max(64) });
+const runIdInput = z.object({ runId: z.string().min(1).max(64).optional() });
+
+/**
+ * 解析要读哪一条 run：显式 `runId` 优先，没给就用这个账号最近一次同步。
+ *
+ * 「扫码完再对话」时模型手上没有 runId，让它去猜或去问用户都很别扭，
+ * 所以这里直接落到最近一次（`zzz_attach_run` 会把刚采集完的那条记到账号上）。
+ */
+async function resolveRunId(subject: string, input: { runId?: string | undefined }): Promise<string> {
+  if (input.runId) return String(input.runId);
+  const latest = await runs.resume(subject);
+  if (!latest) throw new Error('还没有可查询的调频档案：请先在应用面板里扫码同步一次。');
+  return latest.runId;
+}
 
 export default defineApp({
   name: 'trae-app',
@@ -59,12 +75,16 @@ export default defineApp({
      * **必须是精确 host，不能写 `https://*.mihoyo.com`**：通配写法会被策略引擎判成
      * `policy_denied`，应用直接打不开（v9 事故，客户端 `renderer.log` 有记录）。
      * 图标走同源路由（`routes`），不受这条约束。
+     *
+     * `connectDomains` 放的是站点自己的入口域名：页面（宿主里的 iframe 与浏览器）
+     * 都直接 fetch 同源的 `/zzz/*`。iframe 的 `'self'` 未必等于站点 origin，
+     * 所以把入口 origin 显式列进去；**换域名时这里要同步改**。
      */
     meta: {
       ui: {
         prefersBorder: true,
         csp: {
-          connectDomains: [],
+          connectDomains: ['https://zzz-stats.traesite.cn'],
           resourceDomains: [
             'https://upload-bbs.miyoushe.com',
             'https://act-webstatic.mihoyo.com',
@@ -89,6 +109,11 @@ export default defineApp({
    * 路径不拼文件：`dir` + 纯数字 `id` 直接查构建期内联的那张表，查不到就是 404。
    */
   routes(app) {
+    /*
+     * 页面通道与图标路由都挂在同源上：宿主里的 iframe 和浏览器打开的是同一份 API，
+     * 不再有「宿主通道 / 浏览器预览」两套实现。
+     */
+    mountBrowserChannel(app);
     app.get('/icons/:dir/:file', (req, res) => {
       const id = String(req.params.file ?? '').replace(/\.png$/, '');
       const key = `${req.params.dir}/${id}`;
@@ -100,10 +125,9 @@ export default defineApp({
   tools: {
     zzz_start_scan: {
       description:
-        '开始同步用户的《绝区零》调频记录（抽卡记录）。会打开应用面板并展示二维码，'
-        + '用户用米游社 App 扫码授权后自动取数。立即返回 runId，不要等待采集完成；'
-        + '之后用 zzz_query_run 查询进度，用 zzz_get_summary 读取统计摘要。'
-        + '每次同步都需要用户重新扫码。',
+        '打开应用面板，让用户用米游社 App 扫码同步《绝区零》调频记录（抽卡记录）。'
+        + '扫码与采集都在面板里完成（Node 服务自己的页面通道），本工具不创建采集任务，立即返回；'
+        + '用户同步完之后用 zzz_get_summary 读取统计摘要。每次同步都需要用户重新扫码。',
       input: z.object({}),
       output: startOutput,
       visibility: ['model', 'app'],
@@ -111,40 +135,16 @@ export default defineApp({
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
       message: (result) => String(result.message ?? ''),
       async run(_input, context) {
-        const subject = subjectOf(context);
-        const started = await runs.start(subject);
-        if (started.runId) await persist(context, { status: 'scanning', runId: started.runId, nickname: null });
-        return started;
-      },
-    },
-
-    zzz_poll_run: {
-      description: '读取一次同步的增量进度与二维码（仅应用页面调用）。',
-      input: z.object({ runId: z.string().min(1).max(64), afterSeq: z.number().int().min(0).default(0) }),
-      output: pollOutput,
-      visibility: ['app'],
-      annotations: { readOnlyHint: true },
-      async run(input, context) {
-        const subject = subjectOf(context);
-        const snapshot = await runs.poll(subject, String(input.runId), Number(input.afterSeq ?? 0));
-        /*
-         * 只有本人轮询才写账号存储：分享链接的访客不能把别人那条 run 的
-         * runId / 昵称写进自己的状态里（否则他下次打开会看到「上一条是别人的」）。
-         */
-        if (snapshot.owner && snapshot.status !== 'missing' && runs.noteStatus(subject, snapshot.status)) {
-          const status = snapshot.status === 'running' ? 'scanning' : snapshot.status === 'ready' ? 'ready' : 'failed';
-          await persist(context, {
-            status,
-            runId: snapshot.status === 'running' ? snapshot.runId : null,
-            nickname: snapshot.nickname,
-          });
-        }
-        return snapshot;
+        subjectOf(context); // 仍要求登录：这条工具只对已登录账号开放
+        return {
+          runId: null,
+          message: '已打开应用面板：点「开启专属调频档案」，用米游社 App 扫码授权。同步完成后就能在对话里问我这次的统计结果。',
+        };
       },
     },
 
     zzz_query_run: {
-      description: '查询一次同步现在到哪一步了（不含二维码与明细）。status 为 ready 时说明数据已可取。',
+      description: '查询同步现在到哪一步了（不含二维码与明细）。status 为 ready 时说明数据已可取；不带 runId 时读最近一次同步。',
       input: runIdInput,
       output: progressOutput,
       visibility: ['model', 'app'],
@@ -159,14 +159,14 @@ export default defineApp({
       },
       async run(input, context) {
         const subject = subjectOf(context);
-        return runs.progress(subject, String(input.runId));
+        return runs.progress(subject, await resolveRunId(subject, input));
       },
     },
 
     zzz_get_summary: {
       description:
         '读取已完成同步的文字摘要：总抽数、出金次数、不歪率、每 UP 平均抽数、各频道概况与最近出金。'
-        + '用于在对话里回答用户问题；需要完整报表请让用户看应用面板。',
+        + '用于在对话里回答用户问题；不带 runId 时读最近一次同步。需要完整报表请让用户看应用面板。',
       input: runIdInput,
       output: summaryOutput,
       visibility: ['model', 'app'],
@@ -174,20 +174,28 @@ export default defineApp({
       message: (result) => String(result.summary ?? ''),
       async run(input, context) {
         const subject = subjectOf(context);
-        const report = await runs.reportOf(subject, String(input.runId));
+        const report = await runs.reportOf(subject, await resolveRunId(subject, input));
         return { summary: runs.summarize(report) };
       },
     },
 
-    zzz_get_report: {
-      description: '读取完整报表数据供页面渲染（仅应用页面调用）。带分享链接打开时读的是别人的那一份，不做归属校验。',
-      input: runIdInput,
-      output: reportOutput,
+    /*
+     * 页面采集用的是浏览器 cookie 身份（匿名也能扫码），对话侧只能用 TRAE 账号身份读。
+     * 宿主里的页面在采集完成后调一次，把这份档案挂到当前账号上，
+     * 「登录（扫码）完再对话」才成立。只在应用页面里可见，模型不调用。
+     */
+    zzz_attach_run: {
+      description: '把应用面板里刚完成的同步挂到当前 TRAE 账号，之后就能在对话里查询摘要（仅应用页面调用）。',
+      input: z.object({ runId: z.string().min(1).max(64) }),
+      output: attachOutput,
       visibility: ['app'],
-      annotations: { readOnlyHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: false },
+      message: (result) => String(result.message ?? ''),
       async run(input, context) {
-        subjectOf(context); // 仍要求登录：匿名请求不读任何 run
-        return { report: await runs.sharedReport(String(input.runId)) };
+        const subject = subjectOf(context);
+        const result = await runs.attach(subject, String(input.runId));
+        if (result.ok) await persist(context, { status: 'ready', runId: String(input.runId), nickname: result.nickname });
+        return result;
       },
     },
 
@@ -200,7 +208,7 @@ export default defineApp({
       message: (result) => String(result.message ?? ''),
       async run(input, context) {
         const subject = subjectOf(context);
-        return runs.cancel(subject, String(input.runId));
+        return runs.cancel(subject, await resolveRunId(subject, input));
       },
     },
   },
