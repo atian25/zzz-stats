@@ -26,59 +26,14 @@ const TTL_MS = 30 * 60 * 1000;
 const MAX_RUNS = 8;
 const REAP_MS = 60 * 1000;
 
-/**
- * 二维码轮询的宿主兜底：passport 对机房出口 IP 会随风控回非零 retcode
- * （本地实测 `-3503`「当前设备或网络环境存在风险」），而 **SDK 0.1.4 是一失败就整次登录作废**——
- * 用户看到的现象是二维码刚出来就变黑、倒计时还在走，扫码后页面「没反应」。
+/*
+ * 二维码轮询的容错**在 SDK 里**（0.1.5 起：`login-node.mjs` 的 `retryableStatusError`，
+ * 覆盖 -3503 风控、5xx/429、非 JSON 响应与网络异常，-3501 终态不重试）。
  *
- * 这里在 fetch 这一层把「过一会儿再查就好」的失败重试掉，二维码与 TTL 都不动：
- *   - HTTP 5xx / 429 / 连不上
- *   - 响应体不是 JSON（网关拦截、空响应）
- *   - `retcode` 是风控/限流类（`-3503`，以及 `-100`「请求过于频繁」这类系统级错误）
- * 终态码（`-3501` 二维码已失效）**不重试**：重试也只是把错误拖长。
- *
- * 之所以放在宿主而不是 SDK：`dependencies.fetch` 本来就是 SDK 留给宿主的注入点，
- * 而 App 只认 npm 上已发布的版本（带重试的那版还没发，npm 侧也没有发布权限）。
- * **SDK 发布带重试的版本后，这个包装可以整段删掉。**
+ * 这里曾包过一层 `resilientFetch` 兜底，因为 App 只能装 npm 上已发布的版本，而带重试的那版
+ * 当时还没发。两层重试叠起来最坏是 10×10 次，反而把「二维码失效」拖成几十秒，
+ * 所以升级到 `@atian25/zzz-stats-sdk@^0.1.5` 后整段删掉了。**不要再在这里加重试。**
  */
-const QR_STATUS_RETRY = 10;
-/** 终态 retcode：重试没有意义（二维码真的失效 / 票据非法）。 */
-const TERMINAL_RETCODES = new Set([-3501]);
-const sleep = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms); });
-
-function resilientFetch(base: typeof fetch): typeof fetch {
-  const wrapped = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const url = typeof input === 'string' ? input
-      : input instanceof URL ? input.href : String((input as Request).url ?? '');
-    if (!url.includes('queryQRLoginStatus')) return base(input, init);
-    for (let attempt = 0; ; attempt += 1) {
-      let res: Response;
-      try {
-        res = await base(input, init);
-      } catch (error) {
-        // 网络层异常：这次请求根本没拿到响应，原样抛给 SDK 会让整次登录作废。
-        if (attempt >= QR_STATUS_RETRY || init?.signal?.aborted) throw error;
-        console.log(`[zzz] 轮询登录态网络失败（${String((error as Error)?.message ?? error)}），${1000 * (attempt + 1)}ms 后重试`);
-        await sleep(1000 * (attempt + 1));
-        continue;
-      }
-      const retryableHttp = res.ok === false && (res.status === 429 || res.status >= 500);
-      const body = await res.clone().json().catch(() => null) as { retcode?: number } | null;
-      /*
-       * `retcode === 0` 且有 body 才是正常响应；`null` body 是网关/风控拦截的典型形状，
-       * 直接把「查询登录态失败」抛出去会让人以为是账号问题。
-       */
-      const retryable = retryableHttp || !body
-        || (typeof body.retcode === 'number' && body.retcode !== 0
-          && body.retcode !== -3501 && !TERMINAL_RETCODES.has(body.retcode));
-      if (!retryable || attempt >= QR_STATUS_RETRY || init?.signal?.aborted) return res;
-      const reason = res.ok === false ? `HTTP ${res.status}` : !body ? '非 JSON 响应' : `retcode=${body.retcode}`;
-      console.log(`[zzz] 轮询登录态重试（${reason}），${1000 * (attempt + 1)}ms 后再查`);
-      await sleep(1000 * (attempt + 1));
-    }
-  };
-  return wrapped as typeof fetch;
-}
 
 /** 把 SDK 错误里对排查有用的字段摘出来（凭据不进日志）。 */
 function describeError(error: unknown): string {
@@ -111,7 +66,7 @@ function rememberAvatar(gameUid: unknown, avatar: string): void {
   avatarByUid.set(uid, avatar);
 }
 
-/** SDK 的 `login`，但把二维码轮询接上重试（见 `resilientFetch`），失败时把码摊开。 */
+/** SDK 的 `login`，补一条「二维码签发用时」日志；失败时把错误码摊进文案。 */
 const login = async (options: Record<string, unknown>) => {
   /*
    * 「申请二维码…」停多久，取决于这一步的耗时（宿主冷启动 + passport 往返）。
@@ -129,7 +84,6 @@ const login = async (options: Record<string, unknown>) => {
         }
         return onProgress?.(event);
       },
-      dependencies: { fetch: resilientFetch(fetch) },
     }) as LoginSession;
     /*
      * 头像是 SDK 的 **best-effort** 项（`fetchAccountAvatar` 取不到就回 null，不影响登录）。
