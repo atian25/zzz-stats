@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.4](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.3...zzz-stats-report-v0.1.4) (2026-12-11)
+
+
+### 修复
+
+* **report:** 扫码后提示到手机上确认，避免误以为已登录 ([01c7bce](https://github.com/atian25/zzz-stats/commit/01c7bcec0ed9ea5ac42c9411d240597d7bbecd7e))
+* **report:** 扫码待确认的提示挪到绳匠格子并缩短为「请在手机上确认」 ([6217a86](https://github.com/atian25/zzz-stats/commit/6217a8695a2885f331ac7f34992829d60940aed3))
+* **report:** 窄屏按钮保持单行，不再被拆成三行圆球 ([b3a7fd2](https://github.com/atian25/zzz-stats/commit/b3a7fd242aab021c78a9a389b3aa5be46a11b612))
+
 ## [0.1.3](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.2...zzz-stats-report-v0.1.3) (2026-12-10)
 
 
