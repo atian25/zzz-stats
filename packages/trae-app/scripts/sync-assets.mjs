@@ -10,15 +10,27 @@
  *     （构建器用 esbuild 默认配置打 `web/main.ts`，`import 'x.css'` 的产物不会被 HTML 引用）
  *   - `assets/config/report.json` → `src/vendor/report-config.ts`
  *
- * 什么时候要重跑：升级 `@atian25/zzz-stats-report` 之后。`npm run build` 与
+ * 什么时候要重跑：改过 `report-ui` 之后。`npm run build` 与
  * `npm run prepare:release` 都会先跑一次，正常不用手动执行。
  */
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
 const require = createRequire(import.meta.url);
 const root = join(dirname(new URL(import.meta.url).pathname), '..');
+
+/*
+ * trae-app 直接吃仓库里的 `packages/report-ui`（依赖写成 `file:../report-ui`），
+ * 不再走 npm 注册表：改完报表包**不用等 npm 传播**，下一次构建就是最新的。
+ * 代价是要先把它自己的 `dist/index.js` / `dist/index.css` 打出来——否则下面读到的是
+ * 上一次的产物（`npm install` 的 `prepare` 只在装依赖时跑）。
+ */
+const reportRoot = join(root, '..', 'report-ui');
+if (existsSync(join(reportRoot, 'node', 'build-package.mjs'))) {
+  execFileSync(process.execPath, [join(reportRoot, 'node', 'build-package.mjs')], { cwd: reportRoot, stdio: 'inherit' });
+}
 
 const css = readFileSync(require.resolve('@atian25/zzz-stats-report/styles.css'), 'utf8');
 writeFileSync(join(root, 'web', 'report.css.txt'), css, 'utf8');
