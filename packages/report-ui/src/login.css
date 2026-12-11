@@ -214,6 +214,17 @@
   text-align: center;
 }
 
+/* 已扫码、等手机确认：占「开启入口」那一行，只是一句提示，任何宽度都不许换行 */
+.zzz-login-duo-hint {
+  color: var(--zzz-login-dim);
+  font-size: 12px; font-weight: 600;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
 /*
  * 未关联的名字行是可点的入口。这里**必须是按钮的样子**，不能只是一行金字：
  * 首次进来的人不会把「开启专属调频档案」当成可点的地方（实测反馈拿它当说明文字）。

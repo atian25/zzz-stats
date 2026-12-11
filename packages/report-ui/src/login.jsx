@@ -26,7 +26,7 @@ const EVENT_TYPES = new Set(['stage', 'log', 'qr', 'account', 'done', 'error', '
 const STAGE_TEXT = {
   '申请二维码': '正在建立通讯…',
   '二维码已生成，等待扫码': '等待绳匠接入…',
-  '已扫码，等待确认': '已收到你的信号，请在手机米游社 App 上点确认',
+  '已扫码，等待确认': '请在手机上确认',
   '复用本次会话的登录态': '正在整理我们的相遇记录…',
   '已登录并查到角色': '正在整理我们的相遇记录…',
   '开始取数': '正在整理我们的相遇记录…',
@@ -174,6 +174,12 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
   const syncing = phase === 'syncing';
   const linked = phase === 'unlocked';
   const duoState = scanning ? 'connecting' : syncing ? 'syncing' : linked ? 'linked' : 'idle';
+  /*
+   * 「扫到了，但手机上还没确认」是单独一步（异地登录时米游社 App 还会弹倒计时确认）。
+   * 这一步把提示放到右侧绳匠格子的第二行 —— 那正是「开启专属调频档案」入口的位置，
+   * 用户本来就在看这里；文案只有一行，不允许换行（见 `.zzz-login-duo-hint`）。
+   */
+  const awaitingConfirm = status === '已扫码，等待确认';
   /* 随机通讯只在「人已经在这里」的两态可用；扫码/同步期间不换人（那是当前这位的对话）。 */
   const canShuffle = agents.length > 1 && (phase === 'idle' || phase === 'unlocked');
   /*
@@ -313,12 +319,15 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
                       : <svg width="38" height="38" viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="20" cy="15" r="6.4"/><path d="M8 34c0-6.4 5.4-10.8 12-10.8S32 27.6 32 34"/></svg>}
                 </span>
                 {/* 「更新档案」跟在名字后面，不压头像、也不占额外一行 */}
-                <span className="zzz-login-duo-namerow">
-                  <span className="zzz-login-duo-name" data-testid="duo-nick">{meName}</span>
-                  {duoState === 'linked' && <button className="zzz-login-duo-badge" data-testid="update-report" type="button" onClick={onStart} disabled={busy || !onStart} title="更新档案" aria-label="更新档案">
-                    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13.6 8a5.6 5.6 0 1 1-1.9-4.2"/><path d="M13.8 1.8v3.4h-3.4"/></svg>
-                  </button>}
-                </span>
+                {/* 已扫码未确认：同一行位置换成一句短提示（不换行），确认后回到昵称 */}
+                {awaitingConfirm
+                  ? <span className="zzz-login-duo-name zzz-login-duo-hint" data-testid="confirm-hint">请在手机上确认</span>
+                  : <span className="zzz-login-duo-namerow">
+                    <span className="zzz-login-duo-name" data-testid="duo-nick">{meName}</span>
+                    {duoState === 'linked' && <button className="zzz-login-duo-badge" data-testid="update-report" type="button" onClick={onStart} disabled={busy || !onStart} title="更新档案" aria-label="更新档案">
+                      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13.6 8a5.6 5.6 0 1 1-1.9-4.2"/><path d="M13.8 1.8v3.4h-3.4"/></svg>
+                    </button>}
+                  </span>}
               </>}
             </div>
           </div>
