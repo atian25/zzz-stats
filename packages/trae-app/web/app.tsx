@@ -11,33 +11,54 @@
  * 首屏示例档案与代理人来自构建期生成的 `demo.ts`（`fixtures/` 的脱敏数据 +
  * 包内 `assets/intro/agents` 的立绘），所以不扫码也能看到完整档案。
  */
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ZzzStatsApp } from '@atian25/zzz-stats-report';
 import type { LoginAgent, Report } from '@atian25/zzz-stats-report';
 import { callTool, createHttpAdapter, startedHere } from './adapter.js';
 import type { Client } from './adapter.js';
+import { readLastReport, saveLastReport } from './cache.js';
 import { agentPool, demoReports } from './demo.js';
+
+interface DemoEntry { key: string; label: string; report?: Report; src?: string }
 
 export function Root({ client }: { client: () => Client | null }) {
   const adapter = useMemo(() => createHttpAdapter(), []);
+  /*
+   * 上一次同步的结果从 IndexedDB 读回来，作为一个「上次同步」档案挂在首屏。
+   * 报表只在服务端内存里活 30 分钟，刷新或实例重启后就取不到了；
+   * 存本地才能做到「刷新页面数据还在」。
+   */
+  const [cached, setCached] = useState<DemoEntry | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void readLastReport().then((entry) => {
+      if (!alive || !entry) return;
+      setCached({ key: 'last', label: '上次同步', report: entry.report as Report });
+    });
+    return () => { alive = false; };
+  }, []);
   /*
    * 只有「这个页面真的发起过」的那条 run 才挂到账号上：
    * 用分享链接打开别人那份报表时也会走 done → onComplete，
    * 那时去 attach 等于把别人的档案挪到自己名下（虽然能看的内容没变，但不该发生）。
    */
-  const onComplete = useCallback((_report: Report, info: { runId: string }) => {
+  const onComplete = useCallback((report: Report, info: { runId: string }) => {
+    void saveLastReport(info.runId, report);
     const current = client();
     if (!current || !startedHere(info.runId)) return;
     void callTool(current, 'zzz_attach_run', { runId: info.runId }).catch((error) => {
       console.warn('[zzz] 把这次档案挂到 TRAE 账号失败', error);
     });
   }, [client]);
-  const demos = demoReports as unknown as Array<{ key: string; label: string; report: Report }>;
+  const demos = useMemo(() => {
+    const list = demoReports as unknown as DemoEntry[];
+    return cached ? [cached, ...list] : list;
+  }, [cached]);
   return (
     <ZzzStatsApp
       adapter={adapter}
       onComplete={onComplete}
-      sampleReport={demos[0]?.report ?? null}
+      sampleReport={(demoReports as unknown as DemoEntry[])[0]?.report ?? null}
       demoImages={demos}
       agentPool={agentPool as unknown as LoginAgent[]}
     />

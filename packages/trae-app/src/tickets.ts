@@ -16,8 +16,11 @@
  */
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
-/** 票据有效期：米游社 `cookie_token` 本身是 30 天，这里取 7 天，宁可早一点让用户重扫。 */
-export const TICKET_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/**
+ * 票据有效期：米游社 `cookie_token` 本身能撑 30 天，但票据是**握着用户凭据的载体**，
+ * 越短越安全。取 1 天：日常「同一浏览器隔一会儿再看」完全够用，过期重扫一次即可。
+ */
+export const TICKET_TTL_MS = 24 * 60 * 60 * 1000;
 
 const KEY = loadKey();
 
@@ -25,7 +28,11 @@ function loadKey(): Buffer {
   const raw = process.env.ZZZ_TICKET_KEY?.trim();
   if (raw) {
     for (const candidate of [Buffer.from(raw, 'hex'), Buffer.from(raw, 'base64')]) {
-      if (candidate.length === 32) return candidate;
+      if (candidate.length === 32) {
+        // 这条要在日志里看得见：确认部署时真的把变量带上了（重启后票据才不失效）。
+        console.log('[zzz] 登录票据密钥来自 ZZZ_TICKET_KEY，服务重启后票据仍然有效');
+        return candidate;
+      }
     }
     console.warn('[zzz] ZZZ_TICKET_KEY 不是 32 字节（hex/base64），本次运行改用随机密钥');
   } else {

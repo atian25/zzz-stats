@@ -38,7 +38,7 @@
 
 **登录态复用**：按浏览器 token（`x-zzz-session`）把已登录的 SDK session 留在服务端内存，
 同时用 AES-256-GCM 签一张加密票据（`src/tickets.ts`）下发，页面存 localStorage。
-票据有效 7 天、AAD 绑定 token，换浏览器解不开；Cookie 过期时编排内核自动换新码。
+票据有效 1 天、AAD 绑定 token，换浏览器解不开；Cookie 过期时编排内核自动换新码。
 密钥取 `ZZZ_TICKET_KEY`，没配就用进程随机密钥（重启后票据失效，退回扫码）。
 
 **`#run=<runId>` 是分享链接**：已完成的报表不校验归属，任何人打开都能看同一份；

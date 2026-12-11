@@ -177,7 +177,7 @@ const login = async (options: Record<string, unknown>) => {
  * 由宿主决定一份登录态能活多久。Cookie 真过期时内核会捕获 `AUTH_EXPIRED`
  * 并自动换一张新码让用户扫（见 core-service 的复用回退），这里不用重复处理。
  */
-const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 与票据一致（见 src/tickets.ts）
 interface CachedLogin { session: LoginSessionRef; expiresAt: number }
 const loginSessions = new Map<string, CachedLogin>();
 /** 浏览器 token → 加密票据（页面自己保管，跨进程重启后还能用）。 */
@@ -303,6 +303,12 @@ export async function start(subject: string, ticket?: string | null): Promise<St
   if (ticket && !loginSessions.has(subject)) {
     const stored = openTicket(subject, ticket);
     if (stored) loginSessions.set(subject, { session: revive(stored), expiresAt: Date.now() + SESSION_TTL_MS });
+    /*
+     * 解不开只可能是三种：密钥变了（例如换了部署环境却没带 ZZZ_TICKET_KEY）、
+     * 票据过期、或者被改过。三种都按「没有票据」处理，照常出二维码，
+     * 但要在日志里写一句——否则现场只看到「又要扫码」，分不清是失效还是没生效。
+     */
+    else console.log('[zzz] 登录票据无法解开（密钥变更 / 过期 / 被改动），回退到扫码');
   }
   const started = await service.start({ sessionId: subject });
   if (!started.ok) return { runId: null, message: started.message };

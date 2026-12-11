@@ -400,7 +400,7 @@
   `sessions` 存储，键是页面带来的 `x-zzz-session`（subject），内存里放 SDK 的 session（含 Cookie，
   不出服务端）；同时用 `src/tickets.ts` 签一张 **AES-256-GCM 加密票据**下发，页面存 localStorage，
   下次点「开启」带回来，服务重启后也能复活，`AUTH_EXPIRED` 时内核会自动换新码。
-  换浏览器 / 清 localStorage / 票据过期（7 天）= 新身份，照样扫码；
+  换浏览器 / 清 localStorage / 票据过期（1 天）= 新身份，照样扫码；
   票据的 AAD 绑定 token，搬到别的会话解不开。**不要改成全局「最近一次登录」槽位**：
   那样 B 点一下就能看到 A 的抽卡记录。
   密钥取环境变量 `ZZZ_TICKET_KEY`（32 字节 hex/base64）；没配就每个进程随机一把，
