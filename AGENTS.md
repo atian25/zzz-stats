@@ -402,9 +402,14 @@
   这个 App 本来就是一个 Node 服务，宿主里只是多了一个 MCP 客户端用来跟 bot 对话，
   采集链路（二维码、进度、报表）没有理由分成两套。以前那套「宿主走 `callTool`、
   浏览器只给只读预览」的分法是错的：浏览器里点一下只会得到「请从 TRAE 打开」。
-  身份来自 `server/browser.ts` 种下的 **httpOnly cookie 会话 id**（`web:<sid>`，30 天），
-  与 TRAE 的 seshat subject 隔离——匿名访客也能扫码，不需要先登录豆包。
-  路径**刻意不放在 `/api` 下**：框架会把 `/api` 前缀整段交给 TRAE 网页登录。
+  身份来自**页面自己生成、存在 localStorage 的会话 token**（请求头 `x-zzz-session`，
+  subject = `web:<token>`）。**不要改回 cookie**：宿主 iframe 的 origin 是
+  `trae-mcp-app://<instance-id>`，与站点不同源，跨源请求既不带 cookie 也要过 CORS 预检——
+  实测就是「一直转圈」，客户端控制台里有 `blocked by CORS policy: Response to preflight request`。
+  所以 `server/browser.ts` 必须在 `/zzz` 上回显 `Access-Control-Allow-Origin`（含
+  `Access-Control-Allow-Headers: content-type, x-zzz-session`）。因为没有环境凭据
+  （不认 cookie），回显任意 origin 是安全的，也不会有 CSRF。
+  路径还**刻意不放在 `/api` 下**：框架会把 `/api` 前缀整段交给 TRAE 网页登录。
 - **宿主里多一步 `zzz_attach_run`**：页面采集用的是 cookie 身份，对话侧只能用 TRAE 账号身份读，
   所以宿主里的页面在 `onComplete` 时把这条 run 挂到当前账号上（`runs.attach()`），
   「登录（扫码）完再对话」才成立。浏览器里没有 MCP 客户端，这一步自然跳过。

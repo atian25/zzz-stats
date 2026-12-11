@@ -1,9 +1,10 @@
 /**
- * 页面侧的采集适配器：直接把报表包的 `LoginAdapter` 契约接到 Node 服务的同源 HTTP 接口。
+ * 页面侧的采集适配器：直接把报表包的 `LoginAdapter` 契约接到 Node 服务的 `/zzz/*` 接口。
  *
  * 宿主内的 iframe 与浏览器打开的页面走的是**同一份实现、同一套接口**：
  * 这个 App 本来就是一个 Node 服务，宿主只是多了一个 MCP 客户端用来跟 bot 对话，
- * 采集链路（二维码、进度、报表）没有必要分成两条。
+ * 采集链路（二维码、进度、报表）没有必要分成两条。宿主里页面 origin 是
+ * `trae-mcp-app://<id>`，所以身份用请求头里的会话 token，而不是 cookie。
  *
  * 报表包只认三个方法（start / subscribe / getReport），不认识 HTTP、SSE 或工具名；
  * 这里用轮询实现 subscribe（`/zzz/poll` 返回增量事件），语义完全沿用执行内核：
@@ -56,17 +57,47 @@ export async function callTool<T>(client: Client, name: string, args: Record<str
 }
 
 /**
- * 同源请求：页面与服务在同一个 origin 下，会话身份靠服务端种下的 httpOnly cookie，
- * 前端不持有任何凭据。
+ * 会话 token：页面自己生成、存在 localStorage 里。
+ *
+ * 不用 cookie：宿主里的 iframe origin 是 `trae-mcp-app://<id>`，和站点不同源，
+ * 跨源请求既不会带 cookie，也要过 CORS 预检。token 放在请求头里两边都能用，
+ * 而且没有环境身份（不怕 CSRF），服务端才敢按 origin 回显 CORS 头。
+ */
+const SESSION_KEY = 'zzz-session-id';
+const SESSION_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
+let sessionId: string | null = null;
+
+function getSessionId(): string {
+  if (sessionId) return sessionId;
+  try {
+    const stored = window.localStorage.getItem(SESSION_KEY);
+    if (stored && SESSION_PATTERN.test(stored)) { sessionId = stored; return stored; }
+  } catch {
+    // 沙箱里 localStorage 可能不可用：退回本页面内存，刷新后作废但功能不受影响。
+  }
+  const bytes = new Uint8Array(24);
+  window.crypto.getRandomValues(bytes);
+  sessionId = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  try {
+    window.localStorage.setItem(SESSION_KEY, sessionId);
+  } catch {
+    // 存不下就只留内存。
+  }
+  return sessionId;
+}
+
+/**
+ * 同源/跨源都用这一条：服务端只认 `x-zzz-session`，前端不持有任何环境凭据。
  *
  * 服务端把业务失败写成 `{ error }`（HTTP 400），这里原样抛出去，
  * 面板上看到的就是「二维码失效」这类具体原因，而不是「请求失败」。
  */
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`/zzz${path}`, {
-    credentials: 'same-origin',
+    credentials: 'omit',
     cache: 'no-store',
     ...init,
+    headers: { 'x-zzz-session': getSessionId(), ...(init.headers ?? {}) },
   });
   const data = await response.json().catch(() => null) as (T & { error?: string }) | null;
   if (!response.ok) throw new Error(data?.error ?? `请求失败（HTTP ${response.status}）`);

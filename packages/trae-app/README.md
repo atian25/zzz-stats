@@ -14,11 +14,14 @@
 | 页面与服务的通信 | 同源 HTTP `/zzz/*`（`server/browser.ts`），把报表包的 `LoginAdapter` 接到轮询接口上（事件语义原样透传，不自己造阶段），见 `web/adapter.ts` |
 | 首屏示例档案与代理人 | 构建期由 `scripts/sync-assets.mjs` 从 `fixtures/{baseline,multigold}`（脱敏）+ 包内立绘生成 `web/demo.ts`，不扫码也能看到完整档案 |
 
-**页面只有一条通道：同源 HTTP，宿主内外一致。** 这个 App 就是一个 Node 服务，
+**页面只有一条通道：`/zzz/*`，宿主内外一致。** 这个 App 就是一个 Node 服务，
 宿主里只多了一个 MCP 客户端用来跟 bot 对话；采集链路（二维码、进度、报表）不该分两套。
-身份来自服务端种下的 **httpOnly cookie 会话 id**（`web:<sid>`，30 天），与 TRAE 登录身份隔离：
-匿名访客也能扫码，不需要先登录豆包。路径**刻意不放在 `/api` 下**，因为框架会把 `/api`
-前缀整段交给 TRAE 网页登录。
+身份来自**页面生成、存在 localStorage 的会话 token**（请求头 `x-zzz-session`，subject `web:<token>`）。
+不用 cookie 的原因：宿主 iframe 的 origin 是 `trae-mcp-app://<id>`，与站点不同源，
+跨源请求既不带 cookie 也要过 CORS 预检（实测现象就是「一直转圈」）。
+`server/browser.ts` 因此必须在 `/zzz` 上回显 `Access-Control-Allow-Origin` 并放行
+`content-type, x-zzz-session`；身份只在请求头里，所以回显任意 origin 也不会泄露数据。
+路径**刻意不放在 `/api` 下**，因为框架会把 `/api` 前缀整段交给 TRAE 网页登录。
 
 | 接口 | 作用 |
 | --- | --- |
