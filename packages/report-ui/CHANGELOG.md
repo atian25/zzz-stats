@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.4...zzz-stats-report-v0.1.5) (2026-12-11)
+
+
+### 修复
+
+* **report:** 扫码/同步期间给档案区加转圈遮罩 ([538d85f](https://github.com/atian25/zzz-stats/commit/538d85fa5ce33cb962a94123fd4249bf3d342d47))
+
 ## [0.1.4](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.3...zzz-stats-report-v0.1.4) (2026-12-11)
 
 
