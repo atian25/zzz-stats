@@ -8,7 +8,10 @@
  *
  * 用 IndexedDB 而不是 localStorage：一份报表（含每期明细）是 MB 级，
  * localStorage 只有 5MB 且是同步写入，会卡主线程。
- * 宿主 iframe 里 IndexedDB 可能不可用，这时全部操作静默降级——页面照常用，只是刷新后要重新同步。
+ *
+ * **只在浏览器里用**（调用方 `web/app.tsx` 按模式分支）：宿主 iframe 的 origin 是
+ * `trae-mcp-app://<实例 id>`，每次刷新都换一个，写进去的副本下次既读不到、也删不掉，
+ * 只会变成清不掉的孤儿数据。宿主里的恢复走服务端（`zzz_resume`）。
  */
 const DB_NAME = 'zzz-stats';
 const STORE = 'reports';

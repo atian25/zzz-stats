@@ -38,21 +38,24 @@ export function Root({ client }: { client: Client | null }) {
   useEffect(() => {
     let alive = true;
     void (async () => {
+      /*
+       * 宿主里**完全不碰 IndexedDB**（读和写都是）。origin 变了就意味着换了一个存储分区，
+       * 上次写的那份既读不到、也删不掉，只会变成清不掉的孤儿数据；报表是 MB 级的，
+       * 刷几次就能白占一大块磁盘。宿主里的恢复只认服务端那一份。
+       */
       if (client) {
         const restored = await restoreFromHost(client);
-        if (!alive) return;
-        if (restored) {
-          if (restored.status === 'ready') {
-            try {
-              const report = await adapter.getReport(restored.runId);
-              if (alive) setCached({ key: 'last', label: '上次同步', report });
-            } catch (error) {
-              console.warn('[zzz] 取回上一次的报表失败', error);
-            }
+        if (!alive || !restored) return;
+        if (restored.status === 'ready') {
+          try {
+            const report = await adapter.getReport(restored.runId);
+            if (alive) setCached({ key: 'last', label: '上次同步', report });
+          } catch (error) {
+            console.warn('[zzz] 取回上一次的报表失败', error);
           }
-          // 还在扫码 / 已失败时没有可展示的档案：面板本来就会从头开始。
-          return;
         }
+        // 还在扫码 / 已失败时没有可展示的档案：面板本来就会从头开始。
+        return;
       }
       const entry = await readLastReport();
       if (!alive || !entry) return;
@@ -66,8 +69,15 @@ export function Root({ client }: { client: Client | null }) {
    * 那时去 attach 等于把别人的档案挪到自己名下（虽然能看的内容没变，但不该发生）。
    */
   const onComplete = useCallback((report: Report, info: { runId: string }) => {
-    void saveLastReport(info.runId, report);
-    if (!client || !startedHere(info.runId)) return;
+    /*
+     * 本地缓存只在浏览器里写：宿主 iframe 的 origin 每次刷新都会换，
+     * 写进去的副本下次读不到也删不掉（孤儿数据），所以宿主里只留服务端那一份。
+     */
+    if (!client) {
+      void saveLastReport(info.runId, report);
+      return;
+    }
+    if (!startedHere(info.runId)) return;
     void callTool(client, 'zzz_attach_run', { runId: info.runId }).catch((error) => {
       console.warn('[zzz] 把这次档案挂到 TRAE 账号失败', error);
     });

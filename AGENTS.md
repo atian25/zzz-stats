@@ -429,6 +429,8 @@
   **不要把这个恢复做在 IndexedDB 里**——宿主里那份存储下次 origin 一变就找不到了；
   也**不要**因为 localStorage 读不到就当成新用户，那样连登录态和 run 归属一起丢。
   边界：run 只在服务端内存里活 30 分钟，进程重启或超时就只能重新同步。
+  **IndexedDB 缓存只在浏览器里写**（`web/cache.ts` 的调用方按 `client` 分支）：宿主 origin 一变，
+  写进去的报表副本既读不到也删不掉，刷几次就白占 MB 级磁盘——宁可没有，也不要孤儿数据。
 - **发起 / 扫码 / 取消只认请求里的 `subject`**（`packages/core-service` 之外的这一层自己做）：
   `runId → subject` 存在 `src/runs.ts` 里，`start` / `poll` 的本人数 / `progress` / `cancel`
   都先过 `owned()`；run 被 TTL 回收后归属记录一起清掉。**绝不接受参数里的 userId。**
