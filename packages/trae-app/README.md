@@ -27,7 +27,7 @@
 | --- | --- |
 | `POST /zzz/start` | 开一次同步（同一个人已有在跑的那条就直接复用；带登录票据时免扫码） |
 | `GET /zzz/poll?runId&afterSeq` | 增量进度；二维码就在 `qr` 事件里 |
-| `GET /zzz/report?runId` | 已完成报表（`#run=` 分享链接也读它，不校验归属） |
+| `GET /zzz/report?runId` | 已完成报表（按 runId 读，不校验归属） |
 | `POST /zzz/cancel` | 取消正在进行的同步 |
 
 对话侧（MCP）只剩 `zzz_start_scan`（只打开面板，不建 run）/ `zzz_query_run` /
@@ -41,8 +41,9 @@
 票据有效 1 天、AAD 绑定 token，换浏览器解不开；Cookie 过期时编排内核自动换新码。
 密钥取 `ZZZ_TICKET_KEY`，没配就用进程随机密钥（重启后票据失效，退回扫码）。
 
-**`#run=<runId>` 是分享链接**：已完成的报表不校验归属，任何人打开都能看同一份；
-扫码期间的事件（含二维码）仍只回给发起人。run 只在内存里保留 30 分钟，链接过期后提示重新同步。
+**已完成的报表按 runId 可读**（不校验归属），扫码期间的事件（含二维码）仍只回给发起人。
+run 只在内存里保留 30 分钟。页面**不再往地址栏写 `#run=`**：每次点入口都开新的一单，
+刷新后的恢复走 IndexedDB（浏览器）/ `zzz_resume`（宿主）。
 
 **图标不能走米哈游 CDN，也不能去改宿主的 CSP。** 页面资源跑在 `trae-mcp-app://` 沙箱里，
 宿主默认 `img-src` 只有 `'self' data: blob: <站点 origin>`：CDN 图标会被整批拦成破图；

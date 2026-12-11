@@ -424,9 +424,8 @@
 - **宿主里多一步 `zzz_attach_run`**：页面采集用的是 cookie 身份，对话侧只能用 TRAE 账号身份读，
   所以宿主里的页面在 `onComplete` 时把这条 run 挂到当前账号上（`runs.attach()`），
   「登录（扫码）完再对话」才成立。浏览器里没有 MCP 客户端，这一步自然跳过。
-  只认领本页面真正发起的那条（`startedHere()`），用分享链接打开别人的报表时不会去 attach。
 - **宿主里刷新不能靠页面存储**：iframe 的 origin 是 `trae-mcp-app://<实例 UUID>`，每次打开/刷新
-  都会换一个，localStorage / IndexedDB / `#run=` 随之全部清空（浏览器是固定 https origin，没有这问题）。
+  都会换一个，localStorage / IndexedDB 随之全部清空（浏览器是固定 https origin，没有这问题）。
   所以「刷新后数据还在」只能走账号侧：`runs.attach()` 记下那次采集用的页面 token，
   页面挂载后调 `zzz_resume`（app-only）拿回 `{runId, status, session, ticket, account}`，
   把 token 写回内存与 localStorage，再按 `runId` 取报表。
@@ -446,11 +445,12 @@
 - **发起 / 扫码 / 取消只认请求里的 `subject`**（`packages/core-service` 之外的这一层自己做）：
   `runId → subject` 存在 `src/runs.ts` 里，`start` / `poll` 的本人数 / `progress` / `cancel`
   都先过 `owned()`；run 被 TTL 回收后归属记录一起清掉。**绝不接受参数里的 userId。**
-- **二维码只回给本人，已完成的报表是分享物**：页面地址栏用 `#run=<runId>` 指向一条数据
-  （开始时写、取消时抹，带 hash 打开先「找回这条档案」）。`GET /zzz/report` →
-  `sharedReport()` **不校验归属**，任何人拿到链接都能看同一份；但**扫码中的事件（含 `qr`）
-  与进度仍然只回给发起人**（`sharedPoll()` 只回状态、不回事件），否则别人能扫到 TA 的登录码、
+- **二维码只回给本人，已完成的报表按 runId 可读**：`GET /zzz/report` → `sharedReport()`
+  **不校验归属**（历史设计，为的是「链接即凭证」）；但**扫码中的事件（含 `qr`）与进度
+  仍然只回给发起人**（`sharedPoll()` 只回状态、不回事件），否则别人能扫到 TA 的登录码、
   把他的 run 变成自己的数据。页面按 `poll.owner === false` 显示成只读。
+  **页面上的 `#run=` 锚点已删掉**（跑完不会自己清，刷新后点「更新档案」会把旧报表重放一遍）：
+  现在每次点入口都开新的一单，刷新后的恢复只走 IndexedDB / `zzz_resume`。别再把它加回来。
 - **对话侧只剩 `zzz_start_scan` / `zzz_query_run` / `zzz_get_summary` / `zzz_cancel_run`**，
   全部过归属检查。`zzz_start_scan` 现在**只负责打开面板**（返回 `runId: null`）——
   扫码在页面里完成，模型无法替用户展示二维码。`zzz_query_run` / `zzz_get_summary`

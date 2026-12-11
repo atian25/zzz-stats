@@ -8,7 +8,7 @@
  *     让「登录（扫码）完再对话」这条链路成立。
  *
  * 「发起 / 扫码 / 取消」只认当前请求里已验证的 `subject`，**从不接受参数里的 userId**。
- * 例外是**已完成的报表**：`#run=<runId>` 是分享链接，任何人打开都能看那一份
+ * 例外是**已完成的报表**：`/zzz/report?runId` 不校验归属，拿到 runId 就能看那一份
  * （见 `runs.sharedPoll()` / `runs.sharedReport()`）；扫码中的二维码与进度仍然只给本人。
  * 没有身份就直接拒绝：抽卡记录属于个人数据，匿名请求只能看到初始状态。
  */
@@ -184,7 +184,7 @@ export default defineApp({
      * 宿主里的页面刷新后调这个：把上一次同步的 run、页面会话 token、登录票据与账号身份还回去。
      *
      * 为什么必须走账号侧：iframe 的 origin 是 `trae-mcp-app://<实例 id>`，每次刷新都会换，
-     * localStorage / IndexedDB / `#run=` 全部随之清空。只有服务端（按 TRAE 账号）还记得。
+     * localStorage / IndexedDB 全部随之清空。只有服务端（按 TRAE 账号）还记得。
      * 页面拿到同一个 token 后，`/zzz/*` 上的身份、登录态、归属就都对上了；
      * `account` 让顶部的绳匠格直接回到已绑定态（头像不在报表里，只能在这里给）。
      */

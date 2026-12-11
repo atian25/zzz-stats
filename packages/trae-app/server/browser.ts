@@ -126,7 +126,7 @@ export function mountBrowserChannel(app: Express): void {
   });
 
   app.get('/zzz/report', (req, res) => {
-    // 已完成的报表是分享物，按 runId 读，不再校验归属（与 `#run=` 语义一致）。
+    // 已完成的报表按 runId 读，不校验归属（`sharedReport()` 的既有约定）。
     const runId = String(req.query.runId ?? '');
     return reply(res, async () => ({ report: await runs.sharedReport(runId) }));
   });

@@ -238,8 +238,9 @@ export async function dispose(): Promise<void> {
 /**
  * 归属检查：**发起、扫码、取消**都只给本人（runId 在这几条上不是凭据）。
  *
- * 已完成的报表是例外：`#run=<runId>` 是分享链接，任何人打开都能看那一份，
+ * 已完成的报表是例外：`/zzz/report?runId` 不校验归属，拿到 runId 就能看那一份，
  * 见 `sharedPoll()` 与 `sharedReport()`。所以读报表不再过这里。
+ * （页面上那个 `#run=` 锚点已经删掉，这条约定现在只对内部/调试调用有意义。）
  *
  * 顺带回收：core-service 按 TTL 丢掉 run 之后，这里的归属与索引也一起清掉，
  * 否则长跑的服务会攒下几百条只增不减的小记录。
@@ -440,7 +441,7 @@ export async function reportOf(subject: string, runId: string): Promise<Record<s
 }
 
 /**
- * 分享链接的报表：**不校验归属**，任何人凭 `#run=<runId>` 都能读到这一份。
+ * 按 runId 读的报表：**不校验归属**，谁拿到 runId 都能读到这一份。
  *
  * 门槛只剩「已经采完」：扫码中的 run 没有数据（`files` 还是 null），
  * 而且它的二维码与进度也不会经分享链路外发（见 `sharedPoll()`）。

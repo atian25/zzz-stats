@@ -21,22 +21,6 @@ const POLL_TIMEOUT_MS = 12000;
 /** 连续这么多次拉不到进度就认输，把错误摆到面板上。 */
 const MAX_FAILURES = 5;
 
-/** 地址栏里那条数据的锚点：`#run=<runId>`。 */
-const RUN_HASH = /(?:^|[#&])run=([A-Za-z0-9_-]{1,64})/;
-
-/** 本次页面是否已经探活过地址栏锚点（见 `start()`）。 */
-let probedResume = false;
-
-/**
- * 本页面真正发起（而不是续上锚点）的那条 run。
- * 只有它需要在宿主内挂到 TRAE 账号上；用分享链接打开别人的档案时不该去认领。
- */
-let startedRun: string | null = null;
-
-export function startedHere(runId: string): boolean {
-  return startedRun === runId;
-}
-
 export interface Client {
   callTool(args: { name: string; arguments: Record<string, unknown> }): Promise<unknown>;
 }
@@ -182,58 +166,21 @@ function post<T>(path: string, body: Record<string, unknown> = {}): Promise<T> {
   });
 }
 
-/** 读地址栏里的 runId：带 `#run=` 打开时用它把这条档案找回来。 */
-export function readHashRun(): string | null {
-  const matched = RUN_HASH.exec(window.location.hash || '');
-  return matched ? matched[1] : null;
-}
-
-/**
- * 把当前这条同步写进地址栏（或抹掉）。
- *
- * 宿主是沙箱 iframe 时 `history` 可能被限制，失败就静默跳过——功能不受影响，
- * 只是地址栏不带锚点。
- */
-export function writeHashRun(runId: string | null): void {
-  const next = runId ? `#run=${runId}` : '';
-  if ((window.location.hash || '') === next) return;
-  try {
-    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${next}`);
-  } catch {
-    // 沙箱里 replaceState 可能抛错：忽略，页面内的状态照旧。
-  }
-}
-
 export function createHttpAdapter(): LoginAdapter {
   return {
     /**
-     * 带 `#run=` 打开时**不再新开一次扫码**：直接把这条 runId 交给组件，
-     * 由 subscribe 重放它的进度/二维码（还在跑）或直接取报表（已完成）。
+     * 每次点「开启 / 更新档案」都开新的一单。
      *
-     * 但先要确认这条锚点还活着：内核的 run 只在内存里留 30 分钟，
-     * 拿一条已经过期的 runId 去订阅，用户看到的是「这次同步已结束」而不是新二维码，
-     * 还得再点一次。这里探一次，过期就抹掉锚点、正常开新的一单。
-     *
-     * **同一个页面只探一次**：用户在这个页面里第二次点「重新同步」时，
-     * 锚点必然是刚跑完的那条，再探一遍只会让「申请二维码…」多停几秒。
+     * 以前这里还有一条 `#run=<runId>` 的续跑分支（刷新后把地址栏那条 run 找回来），
+     * 已经删掉：宿主 iframe 每次刷新换 origin，hash 跟着没；浏览器里已有的档案走
+     * IndexedDB / 服务端恢复，用不上它；而它跑完不会自己清，导致「刷新后点更新档案
+     * 反而把旧报表重放一遍」。真正需要续跑的场景是扫码中途刷新，代价可以接受——
+     * 重新点一次，有票据时还能免扫码。
      */
-    async start(options) {
-      const resumed = readHashRun();
-      if (resumed && !probedResume) {
-        probedResume = true;
-        try {
-          const snapshot = await request<PollPayload>(`/poll?runId=${encodeURIComponent(resumed)}&afterSeq=0`, { signal: options?.signal });
-          if (snapshot.status !== 'missing') return { runId: resumed };
-        } catch {
-          // 查不到就按新的一单处理，不把用户卡在过期锚点上。
-        }
-        writeHashRun(null);
-      }
+    async start() {
       const ticket = readTicket();
       const started = await post<{ runId: string | null; message: string }>('/start', ticket ? { ticket } : {});
       if (!started?.runId) throw new Error(started?.message || '没能开始这次同步');
-      startedRun = started.runId;
-      writeHashRun(started.runId);
       return { runId: started.runId };
     },
 
@@ -299,8 +246,7 @@ export function createHttpAdapter(): LoginAdapter {
         if (snapshot.status === 'failed') { emit({ type: 'error', data: { message: snapshot.error || '同步失败，请重新开始' } }); return; }
         if (snapshot.status === 'cancelled') { emit({ type: 'cancelled', data: {} }); return; }
         if (snapshot.status === 'missing') {
-          // 档案过期或不存在：地址栏那条锚点已经没意义，抹掉再报错。
-          writeHashRun(null);
+          // 档案过期或不存在：直接报错，让用户重新点一次。
           emit({ type: 'error', data: { message: snapshot.error || '这次同步已结束，请重新开始' } });
           return;
         }

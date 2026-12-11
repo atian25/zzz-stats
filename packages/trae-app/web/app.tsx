@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ZzzStatsApp } from '@atian25/zzz-stats-report';
 import type { LoginAccount, LoginAgent, Report } from '@atian25/zzz-stats-report';
-import { callTool, createHttpAdapter, restoreFromHost, startedHere } from './adapter.js';
+import { callTool, createHttpAdapter, restoreFromHost } from './adapter.js';
 import type { Client } from './adapter.js';
 import { readLastReport, saveLastReport } from './cache.js';
 import { agentPool, demoReports } from './demo.js';
@@ -67,9 +67,12 @@ export function Root({ client }: { client: Client | null }) {
     return () => { alive = false; };
   }, [client, adapter]);
   /*
-   * 只有「这个页面真的发起过」的那条 run 才挂到账号上：
-   * 用分享链接打开别人那份报表时也会走 done → onComplete，
-   * 那时去 attach 等于把别人的档案挪到自己名下（虽然能看的内容没变，但不该发生）。
+   * 采集完成：浏览器里把档案与账号身份写进 IndexedDB；宿主里把它挂到 TRAE 账号上，
+   * bot 才能在对话里查这份摘要。
+   *
+   * 这里不需要再判断「是不是本页面发起的」：能走到 done 的 run 一定来自本页的
+   * `start()`（`#run=` 分享链接已经删掉，恢复出来的档案走 `initialReport` 而不是
+   * onComplete）。
    */
   const onComplete = useCallback((report: Report, info: { runId: string; account?: LoginAccount | null }) => {
     /*
@@ -80,7 +83,6 @@ export function Root({ client }: { client: Client | null }) {
       void saveLastReport(info.runId, report, info.account ?? null);
       return;
     }
-    if (!startedHere(info.runId)) return;
     void callTool(client, 'zzz_attach_run', { runId: info.runId }).catch((error) => {
       console.warn('[zzz] 把这次档案挂到 TRAE 账号失败', error);
     });
