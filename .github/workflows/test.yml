@@ -2,7 +2,16 @@ name: test
 
 on:
   pull_request:
+    # release-please 的 PR 只改这三类文件。GitHub 会按「机器人触发」规则挡掉这类
+    # run，只留下一条 0 job 的假红；而且版本号提升本身也没有可测的行为。
+    # 注意 paths-ignore 的语义是「所有改动都命中才跳过」——人工改依赖时
+    # 还会带上 pnpm-lock.yaml，所以照样会跑。
+    paths-ignore:
+      - '.release-please-manifest.json'
+      - '**/CHANGELOG.md'
+      - 'packages/**/package.json'
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,8 +31,14 @@ jobs:
           package-manager-cache: false
       - uses: browser-actions/setup-chrome@v2
         id: chrome
+        # PR 上只跑 unit：真 Chrome 那 4 个测试占掉九成时间，留到 master 与发包前。
+        if: github.event_name != 'pull_request'
       - run: pnpm install --frozen-lockfile
-      - name: 全部串行回归
+      - name: PR：unit（秒级）
+        if: github.event_name == 'pull_request'
+        run: pnpm test
+      - name: master / 发包前：全量（含真 Chrome）
+        if: github.event_name != 'pull_request'
         run: pnpm test:all
         env:
           CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}

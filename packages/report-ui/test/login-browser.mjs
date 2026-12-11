@@ -74,8 +74,8 @@ try{
  ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);if(p){clearTimeout(p.timer);pending.delete(m.id);m.error?p.rej(new Error(JSON.stringify(m.error))):p.res(m.result);}}else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.exception?.description??m.params.exceptionDetails.text);else if(m.method==='Runtime.consoleAPICalled'&&m.params.type==='error')errors.push(m.params.args.map(a=>a.value??a.description).join(' '));});
  await send('Runtime.enable');await send('Page.enable');await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
  await send('Page.navigate',{url:pathToFileURL(resolve(dir,'strict.html')).href});await until(()=>evaluate('!!window.__fixture'),'StrictMode mount');await settle();
- let c=await counts();check('StrictMode dual mounts do not auto-start',()=>{assert.equal(c.a.starts,0);assert.equal(c.b.starts,0);});
- let s=await state('a');check('idle shows the duo card with the associate CTA and no demo tabs without demo data',()=>{assert.equal(s.phase,'idle');assert.equal(s.duo,true);assert.equal(s.start,true);assert.equal(s.qr,undefined);assert.equal(s.demoTabs,0);assert.equal(s.report,false);assert.equal(s.intervals,0);assert.ok(!/AWAITING LINK|SIGNAL LINKED|CONNECTING|SYNCING/.test(s.text));assert.ok(!/[{}]/.test(s.text),'no stray JSX characters');});
+ let c=await counts();let s=await state('a');
+ check('StrictMode 首帧：不自动开始，空闲双人卡完整且没有示例页签',()=>{assert.equal(c.a.starts,0);assert.equal(c.b.starts,0);assert.equal(s.phase,'idle');assert.equal(s.duo,true);assert.equal(s.start,true);assert.equal(s.qr,undefined);assert.equal(s.demoTabs,0);assert.equal(s.report,false);assert.equal(s.intervals,0);assert.ok(!/AWAITING LINK|SIGNAL LINKED|CONNECTING|SYNCING/.test(s.text));assert.ok(!/[{}]/.test(s.text),'no stray JSX characters');});
  await geometry('strict-intro-1440');const idleCardH=await duoHeight('a');
  const beforeB=await state('b');await clickTestId('a','start-scan');c=await counts();check('StrictMode one click starts exactly once',()=>assert.equal(c.a.starts,1));await resolveStart('a','a-1');
  await emit('a','stage',{seq:1,label:'申请二维码'});await emit('a','qr',{seq:2,dataUrl:png,ttlMs:7200});s=await state();measurements.push({name:'sdk-ttl-7200',...s});
@@ -104,8 +104,7 @@ try{
   * 「刚同步完」的样子——档案在下面、顶部绳匠格是同一个头像与昵称，而不是退回示例/空入口。
   */
  let restoredState=await state('c');c=await counts();measurements.push({name:'restored-first-frame',state:restoredState});
- check('restored report mounts unlocked with the runner avatar',()=>{assert.equal(restoredState.phase,'unlocked');assert.equal(restoredState.report,true);assert.equal(restoredState.duoNick,'绳匠C');assert.equal(restoredState.meAvatar,avatar);assert.equal(restoredState.start,false);});
- check('restored report never touches the adapter',()=>{assert.equal(c.c.starts,0);assert.equal(c.c.subscriptions,0);assert.equal(c.c.reports,0);assert.equal(restoredState.intervals,0);});
+ check('恢复态首帧：档案与绳匠身份就位，且完全不碰适配器',()=>{assert.equal(restoredState.phase,'unlocked');assert.equal(restoredState.report,true);assert.equal(restoredState.duoNick,'绳匠C');assert.equal(restoredState.meAvatar,avatar);assert.equal(restoredState.start,false);assert.equal(c.c.starts,0);assert.equal(c.c.subscriptions,0);assert.equal(c.c.reports,0);assert.equal(restoredState.intervals,0);});
  /*
   * 恢复结果是**异步**到达的（宿主等 `zzz_resume`、浏览器等 IndexedDB）：
   * 空着的页面要补上，已经在扫码的流程不许被顶掉。
@@ -113,24 +112,22 @@ try{
  await clickTestId('e','start-scan');await resolveStart('e','e-1');await emit('e','qr',{seq:1,dataUrl:png,ttlMs:8000});
  await action('window.__fixture.restoreLate()');await settle();
  restoredState=await state('d');measurements.push({name:'restored-late',state:restoredState});
- check('late restore fills the empty page with report + identity',()=>{assert.equal(restoredState.phase,'unlocked');assert.equal(restoredState.report,true);assert.equal(restoredState.duoNick,'绳匠D');});
- check('restored avatar from a non-CDN host is dropped to the initial',()=>{assert.equal(restoredState.meAvatar,undefined);assert.equal(restoredState.meInitial,true);});
+ check('迟到的恢复：补上空页面，但头像来自非 CDN 时退回首字母',()=>{assert.equal(restoredState.phase,'unlocked');assert.equal(restoredState.report,true);assert.equal(restoredState.duoNick,'绳匠D');assert.equal(restoredState.meAvatar,undefined);assert.equal(restoredState.meInitial,true);});
  const busyE=await state('e');
  check('late restore never hijacks a flow already running',()=>{assert.equal(busyE.phase,'scanning');assert.equal(busyE.qr,png);assert.equal(busyE.report,false);assert.equal(busyE.duoNick,undefined);});
  await clickTestId('e','cancel-link');s=await state('e');check('cancelling the restored instance leaves no timers behind',()=>{assert.equal(s.phase,'idle');assert.equal(s.intervals,0);});
  await clickTestId('b','start-scan');await resolveStart('b','b-1');await emit('b','qr',{seq:1,dataUrl:png});s=await state('b');check('missing SDK TTL yields no invented countdown',()=>assert.ok(!/00:\d\d/.test(s.countdown??'')));
  await emit('b','qr',{seq:2,dataUrl:png,ttlMs:1100});await action('new Promise(r=>setTimeout(r,2200))');s=await state('b');measurements.push({name:'expired-qr',...s});
- check('TTL expires, timer stops, reissue stays available',()=>{assert.match(s.countdown,/二维码已过期/);assert.equal(s.reissue,true);assert.equal(s.intervals,0);});
  const metaBox=await evaluate(`(()=>{const e=document.querySelector('#b .zzz-login-duo-meta');if(!e)return null;const r=e.getBoundingClientRect();return {h:r.height,w:r.width};})()`);
- check('expired QR meta stays on one line (icons instead of text buttons)',()=>assert.ok(metaBox&&metaBox.h<28,JSON.stringify(metaBox)));
+ check('二维码过期：计时器停、可重发、元信息不换行',()=>{assert.match(s.countdown,/二维码已过期/);assert.equal(s.reissue,true);assert.equal(s.intervals,0);assert.ok(metaBox&&metaBox.h<28,JSON.stringify(metaBox));});
  await emit('b','qr',{seq:3,dataUrl:png,ttlMs:4500});s=await state('b');check('fresh QR clears expiry and restarts countdown',()=>{assert.match(s.countdown,/有效期 00:0[45]/);assert.equal(s.mask,null);assert.equal(s.reissue,false);assert.equal(s.intervals,1);});
  await emit('b','error',{seq:4,message:'模拟采集失败'});s=await state('b');check('error keeps the dimmed QR, stops timer/spinner, keeps a way out',()=>{assert.match(s.alert,/模拟采集失败/);assert.ok(s.mask.width>0);assert.equal(s.spinner,null);assert.equal(s.intervals,0);assert.equal(s.cancel,true);});
  await clickTestId('b','cancel-link');await clickTestId('b','start-scan');await resolveStart('b','b-2');await emit('b','qr',{seq:1,dataUrl:png,ttlMs:8000});await emit('b','cancelled',{seq:2,reason:'fixture取消'});s=await state('b');check('cancel stops subscription/timer/spinner',()=>{assert.equal(s.phase,'idle');assert.equal(s.qr,undefined);assert.equal(s.spinner,null);assert.equal(s.alert,undefined);assert.equal(s.intervals,0);});
  // 已解锁后重新授权：新的 run 中途换掉 adapter，旧的那个 getReport 必须被 abort 且不许落地。
  await clickTestId('a','update-report');await resolveStart('a','a-2');await emit('a','done',{seq:1});c=await counts();check('re-auth fetches a second report',()=>assert.equal(c.a.reports,2));await action('window.__fixture.replaceAdapter()');c=await counts();s=await state();
- measurements.push({name:'adapter-prop-change',counts:c,state:s});check('adapter change aborts/unsubscribes old run',()=>{assert.equal(c.a.active,0);assert.equal(c.a.aborted.at(-1),true);assert.equal(c.a.reportAborted[1],true);});
+ measurements.push({name:'adapter-prop-change',counts:c,state:s});
  const startBtnShown=await evaluate("!!document.querySelector('#a [data-testid=start-scan]')");
- check('adapter change resets QR/timer and never auto-starts',()=>{assert.equal(s.phase,'idle');assert.equal(s.qr,undefined);assert.equal(s.intervals,0);assert.equal(c.replacement.starts,0);assert.ok(startBtnShown);});
+ check('换适配器：旧 run 的订阅与取数都被 abort，页面回到空闲且不自动开新单',()=>{assert.equal(c.a.active,0);assert.equal(c.a.aborted.at(-1),true);assert.equal(c.a.reportAborted[1],true);assert.equal(s.phase,'idle');assert.equal(s.qr,undefined);assert.equal(s.intervals,0);assert.equal(c.replacement.starts,0);assert.ok(startBtnShown);});
  await resolveReport('a',second,1);s=await state();check('late getReport cannot render after adapter change',()=>{assert.equal(s.report,false);assert.equal(s.phase,'idle');});
  await clickTestId('a','start-scan');await resolveStart('replacement','adapter-new');c=await counts();check('adapter change permits user restart with new transport',()=>assert.equal(c.replacement.active,1));
  await emit('replacement','error',{seq:1,message:'end'});await action('window.__syncDone=true');await action(`document.querySelector('#a [data-testid=cancel-link]').click()`);await settle();
