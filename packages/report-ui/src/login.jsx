@@ -26,7 +26,11 @@ const EVENT_TYPES = new Set(['stage', 'log', 'qr', 'account', 'done', 'error', '
 const STAGE_TEXT = {
   '申请二维码': '正在建立通讯…',
   '二维码已生成，等待扫码': '等待绳匠接入…',
-  '已扫码，等待确认': '请在手机上确认',
+  /*
+   * 这一步的提示只在**右侧绳匠格子**出现（见下面的 `awaitingConfirm`），
+   * 这里给进度条留一个不同措辞，避免同一句话在卡片里出现三次。
+   */
+  '已扫码，等待确认': '等待手机确认',
   '复用本次会话的登录态': '正在整理我们的相遇记录…',
   '已登录并查到角色': '正在整理我们的相遇记录…',
   '开始取数': '正在整理我们的相遇记录…',
@@ -231,7 +235,15 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
              * 连线不插进文案里，统一放在整段问候下方（见下面的 bridge）。
              */}
             <div className="zzz-login-duo-center">
-              {syncing ? <div className="zzz-login-duo-copy" key="sync" aria-live="polite">
+              {/*
+               * 中间是**代理人问候区**，只说她的话：
+               * 「扫到了、手机上还没确认」这一步不再把进度条文案原样搬到这里
+               * （那会和右侧提示、进度条撞成三句一样的话），改成她提醒你确认。
+               */}
+              {awaitingConfirm ? <div className="zzz-login-duo-copy" key={`confirm-${agent.name}`} aria-live="polite">
+                <p className="zzz-login-duo-greeting" style={agent.theme ? { color: agent.theme } : undefined}>{agent.greeting}</p>
+                <p className="zzz-login-duo-line">在手机上点确认，我就开始读取你的调频记录。</p>
+              </div> : syncing ? <div className="zzz-login-duo-copy" key="sync" aria-live="polite">
                 <p className="zzz-login-duo-greeting" style={agent.theme ? { color: agent.theme } : undefined}>{syncHead}</p>
                 <p className="zzz-login-duo-line">{syncBody}</p>
               </div> : scanning ? <div className="zzz-login-duo-copy" key={`invite-${agent.name}`} aria-live="polite">
