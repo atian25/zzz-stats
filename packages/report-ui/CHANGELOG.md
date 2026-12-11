@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.10](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.9...zzz-stats-report-v0.1.10) (2026-12-11)
+
+
+### 修复
+
+* **report:** 同步中中间保留问候语，进度只放卡片底部 ([8298dde](https://github.com/atian25/zzz-stats/commit/8298ddef0d619b5bd01ff325e83def5a34a743d6))
+
 ## [0.1.9](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.8...zzz-stats-report-v0.1.9) (2026-12-11)
 
 
