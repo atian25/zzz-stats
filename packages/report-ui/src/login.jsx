@@ -42,25 +42,6 @@ const STAGE_TEXT = {
   '失败': '通讯遇到了一点麻烦，请重试',
 };
 const stageText = label => STAGE_TEXT[label] ?? label;
-/*
- * STATE 03 的同步文案：一条后端阶段 → 几句同义但不同语气的说法，
- * 由当前代理人固定挑一句（同一位代理人在整段同步里语气保持一致）。
- *
- * 表里没有的阶段**不编**：返回 null，由调用方退回 stageText 的常规说法。
- */
-const SYNC_LINES = {
-  '复用本次会话的登录态': ['正在找回我们相遇时的记录……', '让我翻翻那些旧频率……'],
-  '已登录并查到角色': ['正在找回我们相遇时的记录……', '我记得的每一次调频，都还在。'],
-  '开始取数': ['正在搜寻那些熟悉的频率……', '等等，让我把那些记忆调出来。'],
-  '采集完成': ['让我看看，绳匠到底有多欧！'],
-  '构建报表': ['正在解锁你的专属绳匠称号……'],
-  '完成': ['马上就能看到属于你的调频档案啦！'],
-};
-const syncLine = (label, seed = 0) => {
-  const list = SYNC_LINES[label];
-  if (!list?.length) return null;
-  return list[seed % list.length];
-};
 const EXPIRED_TEXT = '信号中断了，再试一次吧';
 /** 倒计时用 mm:ss，比「剩余 118 秒」更像信号有效期。 */
 const fmtClock = seconds => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
@@ -161,14 +142,12 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
   }, [manual, hovered, phase, agents.length]);
   const agent = agents[agentIndex] ?? { name: '', greeting: '', lines: [] };
   /*
-   * 同步文案全部来自后端真实阶段：
-   * 标题固定为「通讯已接通」（授权成功那一刻的事实），正文按当前阶段映射，
-   * 映射不到就原样用后端阶段名——**不编造阶段，也不编造百分比**。
+   * 同步中的进度文案只出现在**卡片底部左侧**（`zzz-login-syncstage`），
+   * 中间那句永远是代理人自己的问候语：两处都说「正在整理记录」就是重复，
+   * 而且中间那块本来是她跟你说话的位置。
+   * 文案全部来自后端真实阶段名：映射不到就原样用——**不编阶段、不编百分比**。
    */
-  const syncSeed = Math.max(0, agents.findIndex(a => a.name === agent.name));
   const syncStage = stageText(label);
-  const syncBody = syncLine(label, syncSeed) ?? syncStage;
-  const syncHead = '通讯已接通，绳匠！';
   /* 已读取条数同样只认真实事件里的计数，没有就是 0。 */
   const syncCount = events.reduce((n, e) => {
     if (e?.type !== 'stage') return n;
@@ -249,9 +228,6 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
               {awaitingConfirm ? <div className="zzz-login-duo-copy" key={`confirm-${agent.name}`} aria-live="polite">
                 <p className="zzz-login-duo-greeting" style={agent.theme ? { color: agent.theme } : undefined}>{agent.greeting}</p>
                 <p className="zzz-login-duo-line">在手机上点确认，我就开始读取你的调频记录。</p>
-              </div> : syncing ? <div className="zzz-login-duo-copy" key="sync" aria-live="polite">
-                <p className="zzz-login-duo-greeting" style={agent.theme ? { color: agent.theme } : undefined}>{syncHead}</p>
-                <p className="zzz-login-duo-line">{syncBody}</p>
               </div> : scanning ? <div className="zzz-login-duo-copy" key={`invite-${agent.name}`} aria-live="polite">
                 <p className="zzz-login-duo-greeting" style={agent.theme ? { color: agent.theme } : undefined}>{invite.greeting}</p>
                 <p className="zzz-login-duo-line">{invite.lines[0]}</p>
@@ -350,12 +326,12 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
           </div>
 
           {/*
-           * 同步进度条贴在卡片底部：文案与连线都在中间列里了，
-           * 这里只留「读到哪了」的客观进度，不再重复一遍阶段文字。
+           * 同步进度条贴在卡片底部：左「正在做什么」（后端真实阶段）、右「读到哪了」。
+           * 这是同步期间**唯一**的进度文案，中间那块留给代理人的问候语，不重复。
            */}
           {syncing && <div className="zzz-login-duo-sync">
             <div className="zzz-login-syncbar" role="progressbar" data-testid="sync-bar"
-                 aria-valuetext={`${syncBody} 已读取 ${syncCount} 条`}>
+                 aria-valuetext={`${syncStage} 已读取 ${syncCount} 条`}>
               <i className={`zzz-login-syncbar-fill${syncCount ? '' : ' zzz-login-syncbar-wait'}`}/>
             </div>
             <p className="zzz-login-syncmeta">
