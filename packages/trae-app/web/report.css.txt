@@ -1400,6 +1400,16 @@
   max-width: 100%;
   text-align: center;
 }
+.zzz-login-duo-hint {
+  color: var(--zzz-login-dim);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
 .zzz-login-duo-cta {
   appearance: none;
   margin: 0 -13px;
@@ -1889,6 +1899,9 @@
   .zzz-login-duo-main {
     column-gap: 20px;
   }
+  .zzz-login-duo-cta {
+    white-space: nowrap;
+  }
 }
 @media (max-width: 560px) {
   .zzz-login-panel:has(.zzz-login-intro) {
@@ -1921,6 +1934,7 @@
   }
   .zzz-login-duo-cta {
     font-size: 12.5px;
+    white-space: normal;
   }
   .zzz-login-duo-meta {
     font-size: 10.5px;

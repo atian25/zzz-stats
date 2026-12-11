@@ -24,15 +24,6 @@ const MAX_FAILURES = 5;
 /** 地址栏里那条数据的锚点：`#run=<runId>`。 */
 const RUN_HASH = /(?:^|[#&])run=([A-Za-z0-9_-]{1,64})/;
 
-/**
- * 「扫到了，但手机上还没点确认」这一步必须说清**去哪确认**。
- *
- * 异地登录时米游社 App 会弹一个带倒计时的人工确认，passport 在扫码瞬间就回 Scanned，
- * 用户此时看到的如果只是「请确认授权」，很容易以为已经登录、在等我们。
- * 上游阶段名将来若改了措辞，这里按「已扫码」前缀兜底，不会退化成原文。
- */
-const SCANNED_HINT = '已扫码，请在手机米游社 App 上点确认';
-
 /** 本次页面是否已经探活过地址栏锚点（见 `start()`）。 */
 let probedResume = false;
 
@@ -253,11 +244,8 @@ export function createHttpAdapter(): LoginAdapter {
         saveTicket(snapshot.ticket);
         for (const event of snapshot.events ?? []) {
           if (event.seq > seq) seq = event.seq;
+          // 阶段文案由报表包自己决定（「已扫码，等待确认」→ 头像下方那行「请在手机上确认」）。
           const data: Record<string, unknown> = { ...(event.data as Record<string, unknown>), seq: event.seq };
-          // 把「已扫码，等待确认」换成指明手机确认的文案（见 `SCANNED_HINT`）。
-          if (event.type === 'stage' && typeof data.label === 'string' && data.label.startsWith('已扫码')) {
-            data.label = SCANNED_HINT;
-          }
           // `seq` 必须带回去：组件按 `data.seq` 去重，丢了就会重放同一批事件。
           emit({ type: event.type, data });
         }
