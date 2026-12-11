@@ -14,7 +14,7 @@
  * `npm run prepare:release` 都会先跑一次，正常不用手动执行。
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
@@ -31,6 +31,21 @@ const reportRoot = join(root, '..', 'report-ui');
 if (existsSync(join(reportRoot, 'node', 'build-package.mjs'))) {
   execFileSync(process.execPath, [join(reportRoot, 'node', 'build-package.mjs')], { cwd: reportRoot, stdio: 'inherit' });
 }
+
+/*
+ * 但 **不能留 npm 的 `file:` 符号链接**：esbuild 沿真实路径解析依赖，
+ * `react` 会落到 `packages/report-ui/node_modules/react`（pnpm 装的那份），
+ * 和 app 自己那份成为两个 React 实例——页面一渲染就
+ * `Cannot read properties of null (reading 'useState')`，整页黑屏（V39 线上踩过一次）。
+ *
+ * 所以把构建好的包**复制**成独立目录：里面没有 node_modules，`react` 只能在本 app
+ * 的 node_modules 里找到，全局一份。`npm install` 重建链接也没关系，构建会再覆盖。
+ */
+const vendorPath = join(root, 'node_modules', '@atian25', 'zzz-stats-report');
+const skip = (src) => !/[\\/](node_modules|test|examples)([\\/]|$)/.test(src);
+rmSync(vendorPath, { recursive: true, force: true });
+cpSync(reportRoot, vendorPath, { recursive: true, filter: skip });
+console.log(`vendored report-ui → node_modules/@atian25/zzz-stats-report`);
 
 const css = readFileSync(require.resolve('@atian25/zzz-stats-report/styles.css'), 'utf8');
 writeFileSync(join(root, 'web', 'report.css.txt'), css, 'utf8');

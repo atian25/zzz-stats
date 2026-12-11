@@ -494,10 +494,17 @@
   所以 `scripts/sync-assets.mjs` 把 `report-ui` 的 `styles.css` 抄成 `web/report.css.txt`、
   把 `assets/config/report.json` 抄成 `src/vendor/report-config.ts`。改过 `report-ui` 之后要重跑
   （`npm run build` 与 `prepare:release` 都会先跑一次）。
-- **trae-app 的 `@atian25/zzz-stats-report` 是 `file:../report-ui`**，不是注册表版本：
-  改完报表包直接构建即可，**不要**再去等 release-please 发 npm、也不要在 `package.json` 里
-  手写 `^0.1.x`。`sync-assets.mjs` 会先跑一次 `report-ui` 的 build（否则读到的是上一次的
-  `dist`），产物随 app 一起打包。报表包**仍然照常发 npm**，那是给仓库外的消费方用的。
+- **trae-app 的报表包是「构建期 vendor」的，不是 npm 依赖**：`package.json` 里**没有**
+  `@atian25/zzz-stats-report`（Kit 的 `prepare-release` 会拒绝任何本地依赖：
+  `Release dependencies must be registry-resolvable`）。`scripts/sync-assets.mjs` 先跑
+  `report-ui` 的 build，再把整包**复制**到 `node_modules/@atian25/zzz-stats-report`
+  （跳过 `node_modules`/`test`/`examples`），`echarts` / `echarts-for-react` 由 app 自己声明。
+  改完报表包直接构建即可，不用等 npm 传播。
+- **复制而不是 `file:` 软链**：esbuild 沿真实路径解析依赖，软链会让 `react` 落到
+  `packages/report-ui/node_modules/react`（pnpm 那份），和 app 自己那份成为两个实例，
+  页面一渲染就是 `Cannot read properties of null (reading 'useState')` —— 整页黑屏
+  （V39 线上踩过）。复制后包里没有 `node_modules`，React 全局一份。
+- 报表包**仍然照常发 npm**（release-please），那是给仓库外的消费方用的，不阻塞部署。
 - **样式只能以文本注入 `<style>`**：构建器用 esbuild 默认配置把 `web/main.ts` 打成单文件，
   `import './x.css'` 的产物不会被 HTML 引用，实测直接丢样式。
 - **图标走 CDN**（`icons-cdn` 解析器），不是包里 0.1.0 的 base64 内联：report 要经 MCP 传给页面，
