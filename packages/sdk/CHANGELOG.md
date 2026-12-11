@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.6](https://github.com/atian25/zzz-stats/compare/zzz-stats-sdk-v0.1.5...zzz-stats-sdk-v0.1.6) (2026-12-11)
+
+
+### 新增
+
+* **sdk:** 新增 restoreSession，用已保存的 Cookie 重建 node 会话 ([cb3ad63](https://github.com/atian25/zzz-stats/commit/cb3ad6339af8fc7334b6d4f4816da7e8eac32cea))
+
 ## [0.1.5](https://github.com/atian25/zzz-stats/compare/zzz-stats-sdk-v0.1.4...zzz-stats-sdk-v0.1.5) (2026-12-10)
 
 

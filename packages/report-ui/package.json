@@ -1,6 +1,6 @@
 {
   "name": "@atian25/zzz-stats-report",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "《绝区零》报表 SDK：ZZZ 口径计算与校验、原生 React 报表组件、自包含 HTML 生成。",
   "keywords": [
     "zzz",
