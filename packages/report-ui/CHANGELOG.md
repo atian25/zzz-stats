@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.9](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.8...zzz-stats-report-v0.1.9) (2026-12-11)
+
+
+### 修复
+
+* **report:** 四态统一小号头像，去掉分享档案入口 ([6447e6f](https://github.com/atian25/zzz-stats/commit/6447e6ff3a971280b119aa4e87484bf1b7fcfc94))
+
 ## [0.1.8](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.7...zzz-stats-report-v0.1.8) (2026-12-11)
 
 
