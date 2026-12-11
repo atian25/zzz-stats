@@ -232,11 +232,14 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
                 <p className="zzz-login-duo-greeting" style={agent.theme ? { color: agent.theme } : undefined}>{invite.greeting}</p>
                 <p className="zzz-login-duo-line">{invite.lines[0]}</p>
               </div> : <div className="zzz-login-duo-copy" key={`copy-${agent.name}`} aria-live="polite">
-                <p className="zzz-login-duo-greeting" style={agent.theme ? { color: agent.theme } : undefined}>
-                  {linked ? (agent.lines.at(-1) ?? agent.greeting) : agent.greeting}
-                </p>
-                {!linked && agent.lines.slice(0, -1).map((line, i) => <p key={i} className="zzz-login-duo-line">{line}</p>)}
-                {!linked && agent.lines.length > 0 && <p className="zzz-login-duo-line zzz-login-highlight">{agent.lines.at(-1)}</p>}
+                {/*
+                 * **四态同一套问候语**：主题色问候 + 灰色正文 + 黄色寄语。
+                 * 早先 `linked` 只留最后一句（卡片收紧），结果刷新恢复到已关联后
+                 * 那两行小字凭空消失，看起来像「文案丢了」——不再按状态裁剪。
+                 */}
+                <p className="zzz-login-duo-greeting" style={agent.theme ? { color: agent.theme } : undefined}>{agent.greeting}</p>
+                {agent.lines.slice(0, -1).map((line, i) => <p key={i} className="zzz-login-duo-line">{line}</p>)}
+                {agent.lines.length > 0 && <p className="zzz-login-duo-line zzz-login-highlight">{agent.lines.at(-1)}</p>}
               </div>}
 
               {/*
