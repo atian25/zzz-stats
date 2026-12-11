@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.6](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.5...zzz-stats-report-v0.1.6) (2026-12-11)
+
+
+### 修复
+
+* **report:** 档案区去掉标题与示例切换，有数据时整行不渲染 ([0953d93](https://github.com/atian25/zzz-stats/commit/0953d9308b5b75003b413d04a7a5e663481549fc))
+
 ## [0.1.5](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.4...zzz-stats-report-v0.1.5) (2026-12-11)
 
 
