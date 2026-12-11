@@ -598,6 +598,9 @@
   .zzz-login-duo { --duo-slot: 96px; padding: 22px 24px 18px; }
   .zzz-login-duo[data-state="linked"] { --duo-slot: 64px; }
   .zzz-login-duo-main { column-gap: 20px; }
+  /* 这一档右列已经窄到放不下整句，断行会把它拆成三行的「圆球」——保持单行。
+     ≤560 不适用：那一档列宽只有 76px，单行会顶出卡片。 */
+  .zzz-login-duo-cta { white-space: nowrap; }
 }
 
 @media (max-width: 560px) {
@@ -609,7 +612,7 @@
   /* 窄屏把中间列放大、两侧收到刚好放得下头像，否则问候语会被挤成很窄的一条 */
   .zzz-login-duo-main { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); column-gap: 10px; }
   .zzz-login-duo-name { font-size: 12.5px; }
-  .zzz-login-duo-cta { font-size: 12.5px; }
+  .zzz-login-duo-cta { font-size: 12.5px; white-space: normal; }
   /* 窄屏这行会换行，但不再额外拆成三行：保留有效期与操作，去掉「米游社 App」前缀 */
   .zzz-login-duo-meta { font-size: 10.5px; }
   .zzz-login-duo-meta .zzz-login-client { display: none; }
