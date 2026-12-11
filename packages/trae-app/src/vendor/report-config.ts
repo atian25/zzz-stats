@@ -470,11 +470,6 @@ export const reportConfig: Record<string, unknown> = {
       "guaranteed": "总共 {total} 抽，大保底，上个池子歪了「{from}」",
       "lost": "总共 {total} 抽，大保底，{off} 抽歪{names}",
       "winRate": "累计不歪率 {rate}%"
-    },
-    "repo": {
-      "url": "https://github.com/atian25/zzz-stats",
-      "label": "npx skills add atian25/zzz-stats",
-      "_comment": "报表右上角显示安装命令，点击打开仓库。为什么显示命令而不是 URL：看到报表的人最可能想做的是装上它，一条能直接粘的命令比一个还要再找 README 的地址更有用。改仓库只改这里，图标会自动保留。"
     }
   },
   "privacy": {

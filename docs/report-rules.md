@@ -92,13 +92,10 @@ sum(cur_records[].count) + type_stats[].next_s_cur_times == type_stats[].total_c
 
 ## 2. 首屏
 
-- **标题行**：`昵称 · UID 胶囊 · 大标题 · 隐私开关（眼睛）`，右侧留白处放 **GitHub 仓库链接**，一行不换行。
-  - **显示的是安装命令 `npx skills add atian25/zzz-stats`，不是裸 URL**，点击仍打开仓库。
-    看到报表的人最可能想做的是装上它，一条能直接粘的命令比还要再翻 README 的地址有用。
-    地址与文案在 `config/report.json` 的 `copy.repo`。
-  - 文字前带 **GitHub 图标**（内联 SVG，`currentColor` 描边，13px），整行用 `inline-flex` 垂直居中。
-  - 样式要低调：等宽小字、灰色，hover 时图标与文字一起变主题金色；`target="_blank" rel="noopener"`。
-  - 只替换文字节点、保留图标（`#repo-text`），不要用 `textContent` 整段覆盖，否则 SVG 会被清掉。
+- **标题行**：`昵称 · UID 胶囊 · 大标题 · 隐私开关（眼睛）`，右侧留白处只放宿主传入的操作按钮，一行不换行。
+  - **右上角那个仓库/安装命令卡片已经去掉**（用户要求：报表上不要再挂 `npx skills add …`）。
+    不要再加回来：`config/report.json` 的 `copy.repo`、`components.jsx` 的 `.repo-link`、
+    `skills/zzz-stats/assets/report/charts.js` 里对应的渲染都已移除。
   顺序是「先是谁，再是账号标识，最后是评价」——称号放最后，因为它是对这个人的结论，不是身份信息。
 - **大标题**：按每 UP 均查 `config.report.json` 的 `titles.tiers`（10 档，见 §4）。**按公式算出再写**，不要写死。
 - **次行四项**：`N 抽 总抽卡数 / N S 级代理人 / N UP 代理人 / N UP 音擎`，

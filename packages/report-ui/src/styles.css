@@ -126,35 +126,8 @@
 
 .zzz-report .spacer { flex: 1 1 auto; }
 
-.zzz-report .repo-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 11px;
-  line-height: 1;
-  color: var(--ink-dim, #8a8a96);
-  text-decoration: none;
-  white-space: nowrap;
-
-  min-width: 0;
-  overflow: hidden;
-  transition: color 0.15s ease;
-}
-
-.zzz-report .repo-icon { flex: 0 0 auto; display: block; }
-
-.zzz-report .repo-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.zzz-report .repo-link:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
-
 /*
- * 低额操作（如「重新采集」）挂在标题行右端，与仓库链接同级。
+ * 低额操作（如「重新采集」）挂在标题行右端。
  * 用无底色的幽灵按钮：它是次要动作，不该和页面主内容抢注意力。
  */
 .zzz-report .head-action {
@@ -983,7 +956,6 @@
   .zzz-report .title-row { flex-wrap: wrap; gap: 8px 10px; }
   .zzz-report .title-name, .zzz-report .nick { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
   .zzz-report .title-row .spacer { display: none; }
-  .zzz-report .repo-link { margin-left: auto; max-width: 100%; }
   .zzz-report .kpi { padding-inline: 6px; }
   .zzz-report .chart-tabs { min-width: 0; max-width: 100%; flex-wrap: wrap; }
   .zzz-report .panel-head { min-width: 0; }

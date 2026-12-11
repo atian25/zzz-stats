@@ -136,35 +136,6 @@
 .zzz-report .spacer {
   flex: 1 1 auto;
 }
-.zzz-report .repo-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 11px;
-  line-height: 1;
-  color: var(--ink-dim, #8a8a96);
-  text-decoration: none;
-  white-space: nowrap;
-  min-width: 0;
-  overflow: hidden;
-  transition: color 0.15s ease;
-}
-.zzz-report .repo-icon {
-  flex: 0 0 auto;
-  display: block;
-}
-.zzz-report .repo-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.zzz-report .repo-link:hover {
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 .zzz-report .head-action {
   flex: 0 0 auto;
   appearance: none;
@@ -1081,10 +1052,6 @@
   }
   .zzz-report .title-row .spacer {
     display: none;
-  }
-  .zzz-report .repo-link {
-    margin-left: auto;
-    max-width: 100%;
   }
   .zzz-report .kpi {
     padding-inline: 6px;

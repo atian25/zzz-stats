@@ -77,10 +77,9 @@ html, body {
   /*
    * 窄屏必须允许子项收缩，否则整页横向溢出。
    *
-   * 踩过：660 宽时 `.repo-link` 右边缘到 674，整页 scrollWidth 674 > 660，
-   * 出现 14px 横向滚动。原因是 flex 子项默认 `min-width: auto`（=内容宽度，不可缩），
-   * 而 `.repo-link` 里那串 owner/repo 是 `white-space: nowrap`。
-   * 700/720 都没露出来，只有更窄才触发。
+   * 踩过：标题行里若出现 `white-space: nowrap` 的长串（曾经是右上角那个仓库链接），
+   * 660 宽时右边缘会顶到 674，整页 scrollWidth 674 > 660 出现横向滚动。
+   * flex 子项默认 `min-width: auto`（=内容宽度，不可缩），所以这里统一放开。
    */
   min-width: 0;
 }
@@ -164,36 +163,6 @@ html, body {
 .eye-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .spacer { flex: 1 1 auto; }
-
-/* 右上角仓库链接：低调但不抢戏 */
-.repo-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 11px;
-  line-height: 1;
-  color: var(--ink-dim, #8a8a96);
-  text-decoration: none;
-  white-space: nowrap;
-  /*
-   * 允许被压缩到比内容窄：链接本身是 `nowrap`，但它是可缩的 flex 项，
-   * 里面 `.repo-text` 负责省略号截断。不给 `min-width: 0` 的话
-   * flex 会按内容宽度把它撑住，窄屏就横向溢出（660 实测溢出 14px）。
-   */
-  min-width: 0;
-  overflow: hidden;
-  transition: color 0.15s ease;
-}
-.repo-icon { flex: 0 0 auto; display: block; }
-/* 仓库名过长时省略，不撑破标题行（660 及以下会触发） */
-.repo-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.repo-link:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 
 .meta-line {
   display: flex;

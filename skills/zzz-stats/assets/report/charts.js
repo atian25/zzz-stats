@@ -182,21 +182,7 @@
     tail.textContent = [m.serverLabel, fetched || null].filter(Boolean).join(' · ');
     meta.appendChild(tail);
 
-    // 右上角仓库链接：指向报表来源，方便别人反查是怎么生成的
-    const repo = CFG.copy?.repo;
-    const link = $('#repo');
-    if (link) {
-      if (repo?.url) {
-        link.href = repo.url;
-        // 只替换文字节点，保留前面的 GitHub 图标
-        const text = document.getElementById('repo-text');
-        if (text) text.textContent = repo.label || repo.url;
-        else link.textContent = repo.label || repo.url;
-        link.title = repo.url;
-      } else {
-        link.remove();
-      }
-    }
+    // 右上角不再挂仓库/安装命令卡片（`copy.repo` 已从配置里移除，模板里的锚点也删了）
   }
 
   // ------------------------------------------------------------------ tags
