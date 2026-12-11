@@ -113,7 +113,7 @@ function projectEvent(event) {
 }
 
 /** Presentational only: callbacks, QR and countdown are supplied by the host. */
-export function LoginPanel({ qr = null, countdown = null, masked = false, status = '等待扫码', busy = false, error = '', started = false, demoImages = null, agentPool = null, sampleReport = null, events = [], connection = '', account = null, phase = 'idle', archive = null, onShare, onStart, onReissue, onRestart, onClose, onSample }) {
+export function LoginPanel({ qr = null, countdown = null, masked = false, status = '等待扫码', busy = false, error = '', started = false, demoImages = null, agentPool = null, sampleReport = null, events = [], connection = '', account = null, phase = 'idle', archive = null, onStart, onReissue, onRestart, onClose, onSample }) {
   const label = safeText(status, '正在处理…');
   const message = safeText(error, error ? '操作失败，请重新开始' : '');
   const source = typeof qr?.dataUrl === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(qr.dataUrl) ? qr.dataUrl : null;
@@ -368,16 +368,11 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
       </div>
       <section className="zzz-login-archive" data-testid="archive">
         {/*
-         * 档案区不再有标题与示例切换：
-         *   - 已解锁（`archive`）：只有「分享档案」这一颗按钮，前面那行标签整个不渲染；
+         * 档案区不再有标题、示例切换与「分享档案」：
+         *   - 已解锁（`archive`）：直接就是报表本身，上方不留任何标签行；
          *   - 未解锁：直接铺一个示例，不摆「示例档案 / 欧皇 / 非酋」这种切换。
+         * 分享入口已按用户要求拿掉（`onShare` 一并删除），要恢复时连宿主侧一起加回来。
          */}
-        {archive && <header className="zzz-login-archive-head">
-          <button className="zzz-login-share" type="button" data-testid="share-report" onClick={onShare}>
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="3.4" r="1.9"/><circle cx="4" cy="8" r="1.9"/><circle cx="12" cy="12.6" r="1.9"/><path d="m5.7 7.1 4.6-2.6M5.7 8.9l4.6 2.6"/></svg>
-            分享档案
-          </button>
-        </header>}
         {/*
          * 扫码 / 同步期间给下面这块档案区盖一层遮罩：
          * 数据还没到位，图表仍是示例或上一次的，不说明白会让人以为「已经更新完了」。
@@ -809,13 +804,6 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, d
    */
   const archive = personal;
   const phase = state.phase === 'unlocked' && !personal ? 'idle' : state.phase;
-  function share() {
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('view', 'report');
-      navigator.clipboard?.writeText?.(url.toString());
-    } catch { /* 分享失败不影响页面 */ }
-  }
   return <div className="zzz-login zzz-login-app" data-testid="zzz-stats-app" data-phase={phase}>
     <LoginPanel qr={state.qr} countdown={countdown} masked={state.masked} status={state.status} busy={state.busy}
                       error={state.error} started={phase === 'scanning'} events={state.events}
@@ -824,7 +812,6 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, d
       onReissue={active.current?.starting ? undefined : begin}
       onRestart={active.current?.starting ? undefined : begin}
       onClose={closeFlow}
-      onShare={share}
       onSample={sampleReport ? showSample : undefined}
       demoImages={demoImages} agentPool={agentPool} sampleReport={sampleReport}/>
   </div>;

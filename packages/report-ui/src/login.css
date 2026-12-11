@@ -149,19 +149,17 @@
   /*
    * 高度完全由内容决定：不设 min-height / 固定高度。
    * 旧版 min-height: 360px 在内容只有一百多像素时留下一大片空白。
-   * `--duo-slot` 是左右两列共用的头像轨道高度，四态只换这一个变量。
+   * `--duo-slot` 是左右两列共用的头像轨道高度。
+   *
+   * **四态只有一个尺寸**：未关联时用 120px、关联后缩到 72px 的写法已删掉——
+   * 同一个页面里先看到大头像、同步完变小小一颗，用户会以为「头像变小了」。
+   * 窄屏三档同步下调，仍然只有一档。
    */
-  --duo-slot: 120px;
-  --duo-row-gap: 10px;
-  padding: 26px 32px 22px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, .035);
-}
-/* 已关联：左右头像同步缩小，卡片进一步收紧 */
-.zzz-login-duo[data-state="linked"] {
   --duo-slot: 72px;
   --duo-row-gap: 8px;
   padding: 16px 24px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .035);
 }
 
 /*
@@ -488,12 +486,6 @@
   background: var(--zzz-login-accent);
 }
 
-.zzz-login-archive-head {
-  display: flex; align-items: baseline; justify-content: space-between;
-  gap: 16px; flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-
 .zzz-login-archive h2 {
   margin: 0;
   font-size: clamp(18px, 2vw, 22px);
@@ -546,20 +538,6 @@
   to { opacity: 1; transform: none; }
 }
 
-/* 已解锁后的「分享档案」：与示例标签同一行，权重低于主入口 */
-.zzz-login-share {
-  appearance: none;
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 6px 10px;
-  border: 0; border-radius: 6px;
-  background: none;
-  color: var(--zzz-login-dim);
-  font: inherit; font-size: 13px;
-  cursor: pointer;
-  transition: color .15s ease, background .15s ease;
-}
-.zzz-login-share:hover { color: var(--zzz-login-accent); background: rgba(255, 255, 255, .05); }
-
 /*
  * STATE 03：同步进度长在通讯卡片里（同一个容器，不另开弹窗）。
  *
@@ -606,8 +584,7 @@
 
 /* ---- 窄屏：三列结构不变，只缩头像轨道与间距（左右仍等宽，切换不横移） ---- */
 @media (max-width: 860px) {
-  .zzz-login-duo { --duo-slot: 96px; padding: 22px 24px 18px; }
-  .zzz-login-duo[data-state="linked"] { --duo-slot: 64px; }
+  .zzz-login-duo { --duo-slot: 64px; padding: 18px 20px 16px; }
   .zzz-login-duo-main { column-gap: 20px; }
   /* 这一档右列已经窄到放不下整句，断行会把它拆成三行的「圆球」——保持单行。
      ≤560 不适用：那一档列宽只有 76px，单行会顶出卡片。 */
@@ -618,8 +595,7 @@
   .zzz-login-panel:has(.zzz-login-intro) { padding: 20px 16px 32px; }
   .zzz-login-eyebrow { margin-bottom: 10px; font-size: 10.5px; letter-spacing: .14em; }
   .zzz-login-intro h1 { font-size: clamp(26px, 8vw, 34px); margin-bottom: 8px; }
-  .zzz-login-duo { --duo-slot: 76px; --duo-row-gap: 8px; padding: 18px 16px 16px; border-radius: 14px; }
-  .zzz-login-duo[data-state="linked"] { --duo-slot: 56px; }
+  .zzz-login-duo { --duo-slot: 56px; --duo-row-gap: 8px; padding: 16px 16px 14px; border-radius: 14px; }
   /* 窄屏把中间列放大、两侧收到刚好放得下头像，否则问候语会被挤成很窄的一条 */
   .zzz-login-duo-main { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); column-gap: 10px; }
   .zzz-login-duo-name { font-size: 12.5px; }
@@ -640,8 +616,7 @@
  * 只缩中间那块会让连线消失，只缩文字会让二维码不可扫。
  */
 @media (max-width: 380px) {
-  .zzz-login-duo { --duo-slot: 64px; padding: 16px 12px 14px; }
-  .zzz-login-duo[data-state="linked"] { --duo-slot: 52px; }
+  .zzz-login-duo { --duo-slot: 52px; padding: 14px 12px 12px; }
   .zzz-login-duo-main { column-gap: 10px; }
   .zzz-login-duo-greeting { font-size: 15px; }
   .zzz-login-duo-line { font-size: 12px; }
