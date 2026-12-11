@@ -1,5 +1,5 @@
 {
   "packages/sdk": "0.1.6",
-  "packages/report-ui": "0.1.10",
+  "packages/report-ui": "0.1.11",
   "packages/core-service": "0.1.3"
 }

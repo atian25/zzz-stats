@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.11](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.10...zzz-stats-report-v0.1.11) (2026-12-11)
+
+
+### 新增
+
+* **report:** 去掉右上角「npx skills add」安装命令卡片 ([e85f4f2](https://github.com/atian25/zzz-stats/commit/e85f4f22c5e7111464fd156eb8501003f787a872))
+
+
+### 修复
+
+* **report:** 已关联态也保留完整问候语 ([b3bab36](https://github.com/atian25/zzz-stats/commit/b3bab36d30e3a94dead5d43e15fb63e59a7c6986))
+
 ## [0.1.10](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.9...zzz-stats-report-v0.1.10) (2026-12-11)
 
 
