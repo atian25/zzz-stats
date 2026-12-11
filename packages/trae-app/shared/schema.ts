@@ -63,6 +63,22 @@ export const cancelOutput = z.object({
   message: z.string(),
 });
 
+/**
+ * 宿主里恢复上一次同步：页面刷新后用它把 run 与页面会话 token 拿回来。
+ *
+ * 宿主 iframe 的 origin 是 `trae-mcp-app://<实例 id>`，每次打开/刷新都会变，
+ * localStorage 跟着清空——所以恢复只能走账号侧，不能指望页面自己的存储。
+ */
+export const resumeOutput = z.object({
+  runId: z.string().nullable(),
+  status: runStatusSchema,
+  nickname: z.string().nullable(),
+  /** 这条 run 原来的页面会话 token（`x-zzz-session`）：还回去才能对上身份与登录态。 */
+  session: z.string().nullable(),
+  /** 加密登录票据，配合同一个 token 才解的开，用于服务重启后免扫码。 */
+  ticket: z.string().nullable(),
+});
+
 /** 把浏览器里刚完成的 run 挂到 TRAE 账号（宿主内页面采集完成后调一次）。 */
 export const attachOutput = z.object({
   ok: z.boolean(),

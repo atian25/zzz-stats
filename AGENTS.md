@@ -421,6 +421,14 @@
   所以宿主里的页面在 `onComplete` 时把这条 run 挂到当前账号上（`runs.attach()`），
   「登录（扫码）完再对话」才成立。浏览器里没有 MCP 客户端，这一步自然跳过。
   只认领本页面真正发起的那条（`startedHere()`），用分享链接打开别人的报表时不会去 attach。
+- **宿主里刷新不能靠页面存储**：iframe 的 origin 是 `trae-mcp-app://<实例 UUID>`，每次打开/刷新
+  都会换一个，localStorage / IndexedDB / `#run=` 随之全部清空（浏览器是固定 https origin，没有这问题）。
+  所以「刷新后数据还在」只能走账号侧：`runs.attach()` 记下那次采集用的页面 token，
+  页面挂载后调 `zzz_resume`（app-only）拿回 `{runId, status, session, ticket}`，
+  把 token 写回内存与 localStorage，再按 `runId` 取报表。
+  **不要把这个恢复做在 IndexedDB 里**——宿主里那份存储下次 origin 一变就找不到了；
+  也**不要**因为 localStorage 读不到就当成新用户，那样连登录态和 run 归属一起丢。
+  边界：run 只在服务端内存里活 30 分钟，进程重启或超时就只能重新同步。
 - **发起 / 扫码 / 取消只认请求里的 `subject`**（`packages/core-service` 之外的这一层自己做）：
   `runId → subject` 存在 `src/runs.ts` 里，`start` / `poll` 的本人数 / `progress` / `cancel`
   都先过 `owned()`；run 被 TTL 回收后归属记录一起清掉。**绝不接受参数里的 userId。**

@@ -14,29 +14,52 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ZzzStatsApp } from '@atian25/zzz-stats-report';
 import type { LoginAgent, Report } from '@atian25/zzz-stats-report';
-import { callTool, createHttpAdapter, startedHere } from './adapter.js';
+import { callTool, createHttpAdapter, restoreFromHost, startedHere } from './adapter.js';
 import type { Client } from './adapter.js';
 import { readLastReport, saveLastReport } from './cache.js';
 import { agentPool, demoReports } from './demo.js';
 
 interface DemoEntry { key: string; label: string; report?: Report; src?: string }
 
-export function Root({ client }: { client: () => Client | null }) {
+/**
+ * `client` 只在宿主里非空：它一出现就说明宿主桥接好了，恢复要等这一刻才能开始，
+ * 所以这里收的是**值**而不是 getter（首帧是 null，桥接好之后重新渲染会带上它）。
+ */
+export function Root({ client }: { client: Client | null }) {
   const adapter = useMemo(() => createHttpAdapter(), []);
   /*
-   * 上一次同步的结果从 IndexedDB 读回来，作为一个「上次同步」档案挂在首屏。
-   * 报表只在服务端内存里活 30 分钟，刷新或实例重启后就取不到了；
-   * 存本地才能做到「刷新页面数据还在」。
+   * 上一次同步的结果：浏览器里从 IndexedDB 读回来，宿主里走 `zzz_resume` 让服务端还回来。
+   *
+   * 宿主 iframe 的 origin 是 `trae-mcp-app://<实例 id>`，每次刷新都会变，
+   * localStorage / IndexedDB 全部清空——所以「刷新后数据还在」在宿主里只能靠账号侧恢复。
+   * 报表在服务端只活 30 分钟，超过就回落到首屏示例，等用户重新同步。
    */
   const [cached, setCached] = useState<DemoEntry | null>(null);
   useEffect(() => {
     let alive = true;
-    void readLastReport().then((entry) => {
+    void (async () => {
+      if (client) {
+        const restored = await restoreFromHost(client);
+        if (!alive) return;
+        if (restored) {
+          if (restored.status === 'ready') {
+            try {
+              const report = await adapter.getReport(restored.runId);
+              if (alive) setCached({ key: 'last', label: '上次同步', report });
+            } catch (error) {
+              console.warn('[zzz] 取回上一次的报表失败', error);
+            }
+          }
+          // 还在扫码 / 已失败时没有可展示的档案：面板本来就会从头开始。
+          return;
+        }
+      }
+      const entry = await readLastReport();
       if (!alive || !entry) return;
       setCached({ key: 'last', label: '上次同步', report: entry.report as Report });
-    });
+    })();
     return () => { alive = false; };
-  }, []);
+  }, [client, adapter]);
   /*
    * 只有「这个页面真的发起过」的那条 run 才挂到账号上：
    * 用分享链接打开别人那份报表时也会走 done → onComplete，
@@ -44,9 +67,8 @@ export function Root({ client }: { client: () => Client | null }) {
    */
   const onComplete = useCallback((report: Report, info: { runId: string }) => {
     void saveLastReport(info.runId, report);
-    const current = client();
-    if (!current || !startedHere(info.runId)) return;
-    void callTool(current, 'zzz_attach_run', { runId: info.runId }).catch((error) => {
+    if (!client || !startedHere(info.runId)) return;
+    void callTool(client, 'zzz_attach_run', { runId: info.runId }).catch((error) => {
       console.warn('[zzz] 把这次档案挂到 TRAE 账号失败', error);
     });
   }, [client]);

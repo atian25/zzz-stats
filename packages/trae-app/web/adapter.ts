@@ -110,6 +110,46 @@ function saveTicket(ticket: string | null | undefined): void {
 }
 
 /**
+ * 换回服务端还回来的会话 token。
+ *
+ * 宿主 iframe 的 origin 是 `trae-mcp-app://<实例 id>`，每次打开/刷新都换一个，
+ * localStorage 跟着清空：页面重新生成的 token 与上一次对不上，服务端看到的
+ * 就是一个陌生人。`zzz_resume` 把上一次的 token 还回来，身份才对得上。
+ */
+function adoptSession(sid: string): void {
+  if (!SESSION_PATTERN.test(sid)) return;
+  sessionId = sid;
+  try {
+    window.localStorage.setItem(SESSION_KEY, sid);
+  } catch {
+    // 写不进去也不影响这次：内存里已经是同一个身份了。
+  }
+}
+
+export interface RestoredRun { runId: string; status: string }
+
+/**
+ * 宿主里恢复上一次同步（会话身份 + 最近那条 run）。
+ *
+ * 浏览器里没有 MCP 客户端，恢复走自己的 IndexedDB（见 `web/cache.ts`），不进这里。
+ * 失败不抛：恢复只是锦上添花，拿不到就当没有，用户点「开启」照常重新同步。
+ */
+export async function restoreFromHost(client: Client): Promise<RestoredRun | null> {
+  try {
+    const data = await callTool<{
+      runId: string | null; status: string; session: string | null; ticket: string | null;
+    }>(client, 'zzz_resume', {});
+    if (!data?.runId) return null;
+    if (data.session) adoptSession(data.session);
+    saveTicket(data.ticket);
+    return { runId: data.runId, status: data.status };
+  } catch (error) {
+    console.warn('[zzz-adapter] 恢复上一次同步失败', error);
+    return null;
+  }
+}
+
+/**
  * 同源/跨源都用这一条：服务端只认 `x-zzz-session`，前端不持有任何环境凭据。
  *
  * 服务端把业务失败写成 `{ error }`（HTTP 400），这里原样抛出去，

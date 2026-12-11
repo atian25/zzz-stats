@@ -43,10 +43,11 @@ const root = createRoot(host);
 let client: PageClient | null = null;
 /** 宿主模式由构建期常量决定（`index.html` 是 web，`mcp-app.html` 是 host）。 */
 let hostMode = false;
-const getClient = (): PageClient | null => (hostMode ? client : null);
 
 const paint = (): void => {
-  root.render(createElement(Root, { client: getClient }));
+  // 传值而不是 getter：首帧还没有客户端，桥接好后重新渲染会把 `client` 换上去，
+  // 页面里「恢复上一次同步」的副作用才会跟着再跑一次。
+  root.render(createElement(Root, { client: hostMode ? client : null }));
 };
 
 const app = mountApp<AppState>({

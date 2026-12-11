@@ -209,6 +209,17 @@ const service = createRunService({
 const owners = new Map<string, string>();
 /** 账号 → 最近一次 runId（面板关掉再打开时续上刚才那份）。 */
 const latest = new Map<string, string>();
+/**
+ * 账号 → 那次采集所用页面的会话 token（`web:` 后面的部分）。
+ *
+ * 宿主 iframe 的 origin 是 `trae-mcp-app://<实例 id>`，每次打开/刷新都会换一个，
+ * localStorage 跟着清空：页面重新生成的 token 和上一次的对不上，run 归属、
+ * 登录态、票据全都找不到。所以这里替账号记一份，刷新后由服务端还回去。
+ */
+const pageSessions = new Map<string, string>();
+/** 页面会话的 subject 前缀，与 `server/browser.ts` 的 `subjectOf()` 保持一致。 */
+const WEB_PREFIX = 'web:';
+
 
 let reaper: ReturnType<typeof setInterval> | null = null;
 
@@ -296,6 +307,12 @@ export async function attach(subject: string, runId: string): Promise<{ ok: bool
   if (!id || !service.has(id)) return { ok: false, message: '这次同步已结束或不存在。', nickname: null };
   const state = await service.state(id);
   if (!state) return { ok: false, message: '这次同步已结束或不存在。', nickname: null };
+  /*
+   * 记下这次采集用的页面 token 再改归属：宿主里的页面刷新后 localStorage 是空的，
+   * 只能靠 `restore()` 把它还回去，否则「已完成的档案」在页面上也就只剩个链接。
+   */
+  const pageSubject = owners.get(id);
+  if (pageSubject?.startsWith(WEB_PREFIX)) pageSessions.set(subject, pageSubject.slice(WEB_PREFIX.length));
   owners.set(id, subject);
   latest.set(subject, id);
   return { ok: true, message: '这份调频档案已经可以在对话里查询了。', nickname: state.nickname ?? null };
@@ -453,6 +470,32 @@ export async function resume(subject: string): Promise<{ runId: string; status: 
   const state = await service.state(id);
   if (!state) { latest.delete(subject); return null; }
   return { runId: id, status: statusOf(state), nickname: state.nickname ?? null };
+}
+
+export type RestoredRun = {
+  runId: string;
+  status: RunStatus;
+  nickname: string | null;
+  session: string | null;
+  ticket: string | null;
+};
+
+/**
+ * 宿主里的页面刷新后，把上一次同步整个还回去（run + 页面会话 token + 票据）。
+ *
+ * 只回最近一条，且必须还在内存里（30 分钟 TTL）：跑完太久就让它重新同步，
+ * 不要给一条取不到报表的 runId 让页面自己去撞。
+ * 票据的 AAD 绑定了页面 token，所以 `session` 为 null 时票据也不给（给了也解不开）。
+ */
+export async function restore(subject: string): Promise<RestoredRun | null> {
+  const current = await resume(subject);
+  if (!current) { pageSessions.delete(subject); return null; }
+  const session = pageSessions.get(subject) ?? null;
+  return {
+    ...current,
+    session,
+    ticket: session ? loginTickets.get(`${WEB_PREFIX}${session}`) ?? null : null,
+  };
 }
 
 /** 一段给模型读的摘要：一两百个字说清「抽了多少、歪不歪、最新几金」。 */

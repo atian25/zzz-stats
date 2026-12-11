@@ -16,7 +16,7 @@ import { defineApp } from '@byted-trae/trae-app-kit';
 import type { AppToolContext } from '@byted-trae/trae-app-kit';
 import { z } from 'zod';
 import {
-  attachOutput, cancelOutput, initial, progressOutput, startOutput, stateSchema, summaryOutput,
+  attachOutput, cancelOutput, initial, progressOutput, resumeOutput, startOutput, stateSchema, summaryOutput,
 } from '../shared/schema.js';
 import type { AppState } from '../shared/schema.js';
 import * as runs from '../src/runs.js';
@@ -177,6 +177,27 @@ export default defineApp({
         const subject = subjectOf(context);
         const report = await runs.reportOf(subject, await resolveRunId(subject, input));
         return { summary: runs.summarize(report) };
+      },
+    },
+
+    /*
+     * 宿主里的页面刷新后调这个：把上一次同步的 run、页面会话 token 与登录票据还回去。
+     *
+     * 为什么必须走账号侧：iframe 的 origin 是 `trae-mcp-app://<实例 id>`，每次刷新都会换，
+     * localStorage / IndexedDB / `#run=` 全部随之清空。只有服务端（按 TRAE 账号）还记得。
+     * 页面拿到同一个 token 后，`/zzz/*` 上的身份、登录态、归属就都对上了。
+     */
+    zzz_resume: {
+      description: '恢复上一次同步：把最近那条 run 与页面会话身份还给应用页面（仅应用页面调用，供刷新后续上）。',
+      input: z.object({}),
+      output: resumeOutput,
+      visibility: ['app'],
+      annotations: { readOnlyHint: true },
+      message: (result) => (result.runId ? '已恢复上一次同步。' : '没有可以恢复的同步。'),
+      async run(_input, context) {
+        const restored = await runs.restore(subjectOf(context));
+        if (!restored) return { runId: null, status: 'missing' as const, nickname: null, session: null, ticket: null };
+        return restored;
       },
     },
 
