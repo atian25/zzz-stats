@@ -174,21 +174,6 @@ html, body {
 .zzz-report-wrap .zzz-report { background: transparent; }
 
 /*
- * 同步中也用「已关联」的紧凑头像尺寸。
- *
- * 报表包只在 `linked` 态把 `--duo-slot` 收到 72px，其余状态（含几十秒的 `syncing`）
- * 都是 120px：头像一出现是大的，报表出来那一刻卡片收一下、头像跟着缩一圈。
- * 同一个人先后看到两个尺寸，观感就是「头像跳了一下」。
- * 这里让 `syncing` 直接用小尺寸，进来多大出去多大；窄屏两档一起跟。
- */
-.zzz-login-duo[data-state="syncing"] { --duo-slot: 72px; --duo-row-gap: 8px; }
-/* 与报表包的三档断点一一对应，同步中直接取该档 `linked` 的尺寸。 */
-@media (max-width: 860px) {
-  .zzz-login-duo[data-state="syncing"] { --duo-slot: 64px; }
-}
-@media (max-width: 560px) {
-  .zzz-login-duo[data-state="syncing"] { --duo-slot: 56px; }
-}
-@media (max-width: 380px) {
-  .zzz-login-duo[data-state="syncing"] { --duo-slot: 52px; }
-}
+ * 这里曾经把 `syncing` 的 `--duo-slot` 压到 `linked` 的尺寸（72/64/56/52），
+ * 因为报表包当年只在 `linked` 收缩头像。现在报表包四态只用**一档**，这段覆盖已删除；
+ * 想改头像大小请改报表包（`src/login.css` 的 `--duo-slot`），不要在宿主里再盖一层。
