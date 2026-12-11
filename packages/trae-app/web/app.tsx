@@ -56,7 +56,7 @@ export function Root({ client }: { client: () => Client | null }) {
      * 已经有自己的档案时就不再摆示例：首屏直接是他上次同步的那份，
      * 标签页也只剩这一个（示例只在从没同步过时才有意义）。
      */
-    return cached ? [cached] : list;
+    return cached ? [cached] : list.slice(0, 1);
   }, [cached]);
   return (
     <ZzzStatsApp

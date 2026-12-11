@@ -118,7 +118,6 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
    * 想找谁就点圆点或箭头翻过去，而不是「这次没抽到他」。
    */
   const agents = useMemo(() => (agentPool ?? []).slice(), []);
-  const [demoIndex, setDemoIndex] = useState(0);
   const DEMO = demoImages ?? [];
   /*
    * 首屏固定展示第 0 位（薇薇安）——她是这套页面的主角，随机到别人会让人觉得「主角没出现」。
@@ -350,30 +349,17 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
 
       </div>
       <section className="zzz-login-archive" data-testid="archive">
-        <header className="zzz-login-archive-head">
-          <h2>那些与你相遇的瞬间</h2>
-          {/*
-           * 未解锁：示例标签 + 切换。
-           * 已解锁：换成「分享档案」——此时下面是他自己的数据，示例标签整个去掉。
-           */}
-          {archive
-            ? <button className="zzz-login-share" type="button" data-testid="share-report" onClick={onShare}>
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="3.4" r="1.9"/><circle cx="4" cy="8" r="1.9"/><circle cx="12" cy="12.6" r="1.9"/><path d="m5.7 7.1 4.6-2.6M5.7 8.9l4.6 2.6"/></svg>
-                分享档案
-              </button>
-            : <div className="zzz-login-archive-tabs" role="tablist" aria-label="切换示例档案">
-                <span className="zzz-login-archive-tag" aria-hidden="true">示例档案</span>
-                {DEMO.map((d, i) => <button
-                  key={d.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={i === demoIndex}
-                  data-testid="demo-tab"
-                  className={`zzz-login-archive-tab${i === demoIndex ? ' zzz-login-archive-tab-on' : ''}`}
-                  onClick={() => setDemoIndex(i)}
-                >{d.label}</button>)}
-              </div>}
-        </header>
+        {/*
+         * 档案区不再有标题与示例切换：
+         *   - 已解锁（`archive`）：只有「分享档案」这一颗按钮，前面那行标签整个不渲染；
+         *   - 未解锁：直接铺一个示例，不摆「示例档案 / 欧皇 / 非酋」这种切换。
+         */}
+        {archive && <header className="zzz-login-archive-head">
+          <button className="zzz-login-share" type="button" data-testid="share-report" onClick={onShare}>
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="3.4" r="1.9"/><circle cx="4" cy="8" r="1.9"/><circle cx="12" cy="12.6" r="1.9"/><path d="m5.7 7.1 4.6-2.6M5.7 8.9l4.6 2.6"/></svg>
+            分享档案
+          </button>
+        </header>}
         {/*
          * 扫码 / 同步期间给下面这块档案区盖一层遮罩：
          * 数据还没到位，图表仍是示例或上一次的，不说明白会让人以为「已经更新完了」。
@@ -392,14 +378,14 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
          */}
         {archive
           ? <ZzzReport key="personal" report={archive}/>
-          : DEMO[demoIndex]?.report
-            ? <ZzzReport key={`demo-${DEMO[demoIndex].key}`} report={DEMO[demoIndex].report}/>
-            : DEMO[demoIndex]?.src
+          : DEMO[0]?.report
+            ? <ZzzReport key={`demo-${DEMO[0].key}`} report={DEMO[0].report}/>
+            : DEMO[0]?.src
               ? <img
-                  key={DEMO[demoIndex].key}
+                  key={DEMO[0].key}
                   className="zzz-login-archive-img"
-                  src={DEMO[demoIndex].src}
-                  alt={`调频档案预览：${DEMO[demoIndex].label}`}
+                  src={DEMO[0].src}
+                  alt={`调频档案预览：${DEMO[0].label}`}
                   loading="lazy"
                   decoding="async"
                 />
