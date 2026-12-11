@@ -133,6 +133,27 @@ function makeSession(fields, drv, owned) {
   return session;
 }
 
+/**
+ * 用已保存的凭据重建会话，供跨进程重启后复用登录态。
+ *
+ * `login()` 给出的 session 里的 Cookie 只活在当前进程，服务重启就没了。宿主若把凭据
+ * 加密存到用户侧（例如 TRAE App 的票据），重启后可以用这里重建一份**一等公民** session：
+ * `collect()` 直接接受，不需要再扫一次码。
+ *
+ * 只支持 node 通道：browser 通道的凭据握在活着的浏览器进程里，凭空重建没有意义。
+ * 字段名与 `login()` 返回值保持一致，避免宿主自己拼内部结构（拼错了要到采集时才炸）。
+ */
+export function restoreSession(fields = {}) {
+  keys(fields, ['gameUid', 'cookieHeader', 'nickname', 'avatar', 'accountId', 'region'], 'restoreSession');
+  const { gameUid, cookieHeader, nickname = null, avatar = null, accountId = null, region = 'prod_gf_cn' } = fields;
+  if (typeof cookieHeader !== 'string' || cookieHeader.length < 8) invalid('cookieHeader 必须是完整 Cookie 串');
+  if (typeof gameUid !== 'string' || !/^\d+$/.test(gameUid)) invalid('gameUid 必须是纯数字字符串');
+  if (region !== 'prod_gf_cn') invalid('restoreSession 只支持国服 node 会话');
+  if (nickname !== null && typeof nickname !== 'string') invalid('nickname 必须是字符串或 null');
+  if (avatar !== null && typeof avatar !== 'string') invalid('avatar 必须是字符串或 null');
+  return makeSession({ channel: 'node', accountId, gameUid, nickname, avatar, region, cookieHeader }, null, false);
+}
+
 /** 分步登录；方式与执行通道是两个独立参数维度。 */
 export async function login(options = {}) {
   keys(options, [...COMMON, ...LOGIN], 'login options');

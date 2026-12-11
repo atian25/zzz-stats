@@ -12,7 +12,7 @@ npm install @atian25/zzz-stats-sdk
 
 ```js
 import {
-  collectData, login, collect, encodeQrDataUrl, SdkError,
+  collectData, login, collect, restoreSession, encodeQrDataUrl, SdkError,
 } from '@atian25/zzz-stats-sdk';
 ```
 
@@ -21,6 +21,7 @@ import {
 | `collectData(options)` | 登录并取数，返回完整结果 |
 | `login(options)` | 只登录，返回 session |
 | `collect(options)` | 用已有 session 取数，不重新登录 |
+| `restoreSession(fields)` | 用已保存的 Cookie 重建 node session（进程重启后复用登录态） |
 | `encodeQrDataUrl(text)` | 把文本编成 PNG data URL |
 | `SdkError` | 带 `code` 的结构化错误 |
 
