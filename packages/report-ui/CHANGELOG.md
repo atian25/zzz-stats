@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.8](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.7...zzz-stats-report-v0.1.8) (2026-12-11)
+
+
+### 修复
+
+* **report:** 恢复上一次同步时直接进已解锁，刷新后顶部仍有绳匠头像 ([5a93bfd](https://github.com/atian25/zzz-stats/commit/5a93bfdc3fd12a045f7caf6ecd71e4a1841b80b9))
+
 ## [0.1.7](https://github.com/atian25/zzz-stats/compare/zzz-stats-report-v0.1.6...zzz-stats-report-v0.1.7) (2026-12-11)
 
 
