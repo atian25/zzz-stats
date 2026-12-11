@@ -375,6 +375,17 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
               </div>}
         </header>
         {/*
+         * 扫码 / 同步期间给下面这块档案区盖一层遮罩：
+         * 数据还没到位，图表仍是示例或上一次的，不说明白会让人以为「已经更新完了」。
+         * 只遮视觉、不加 transition，避免同步中图表按 1.2 秒的轮询节奏闪。
+         */}
+        {(scanning || syncing) && !error && (
+          <div className="zzz-login-archive-mask" role="status" aria-live="polite" data-testid="archive-mask">
+            <span className="zzz-login-spinner" aria-hidden="true"/>
+            <span className="zzz-login-archive-mask-text">{syncing ? '正在更新档案…' : '等待手机扫码…'}</span>
+          </div>
+        )}
+        {/*
          * 已解锁：整块换成真实统计组件（与示例同一套，只换数据源）。
          * 未解锁：渲染示例数据本身，而不是截图——图表能动、Tab 能切、指标是真的。
          * 同步中仍显示上一次成功的数据（或示例），避免图表反复跳动。

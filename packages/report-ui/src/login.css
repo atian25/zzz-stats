@@ -660,3 +660,25 @@
   .zzz-login-syncbar-wait { animation: none; left: 0; width: 100%; opacity: .5; }
   .zzz-login-spinner { animation-duration: 1.6s; }
 }
+
+/* ---- 更新中：档案区遮罩 ---- */
+/*
+ * 扫码或同步期间，下面显示的仍是示例 / 上一次的数据，盖一层半透明遮罩 + 转圈，
+ * 明确表示「正在更新」。pointer-events 全开，避免用户在旧数据上误点图表。
+ */
+.zzz-login-archive { position: relative; }
+.zzz-login-archive-mask {
+  position: absolute; inset: 0; z-index: 3;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: rgba(20, 18, 15, .58);
+  -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+  border-radius: inherit;
+}
+.zzz-login-archive-mask-text {
+  color: var(--zzz-login-accent);
+  font-size: 13px; font-weight: 600; letter-spacing: .04em;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .zzz-login-archive-mask .zzz-login-spinner { animation: none; }
+}
