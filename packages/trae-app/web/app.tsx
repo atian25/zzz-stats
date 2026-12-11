@@ -52,13 +52,17 @@ export function Root({ client }: { client: () => Client | null }) {
   }, [client]);
   const demos = useMemo(() => {
     const list = demoReports as unknown as DemoEntry[];
-    return cached ? [cached, ...list] : list;
+    /*
+     * 已经有自己的档案时就不再摆示例：首屏直接是他上次同步的那份，
+     * 标签页也只剩这一个（示例只在从没同步过时才有意义）。
+     */
+    return cached ? [cached] : list;
   }, [cached]);
   return (
     <ZzzStatsApp
       adapter={adapter}
       onComplete={onComplete}
-      sampleReport={(demoReports as unknown as DemoEntry[])[0]?.report ?? null}
+      sampleReport={(cached?.report ?? (demoReports as unknown as DemoEntry[])[0]?.report) ?? null}
       demoImages={demos}
       agentPool={agentPool as unknown as LoginAgent[]}
     />
