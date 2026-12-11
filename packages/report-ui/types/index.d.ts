@@ -49,12 +49,26 @@ export interface LoginUrlState {
   write(view: string): void;
   subscribe(handler: (view: string) => void): () => void;
 }
+/** 采集到 / 恢复回来的账号身份（昵称、游戏 UID、米游社头像）。 */
+export interface LoginAccount {
+  nickname?: string | null;
+  uid?: string | null;
+  /** 米哈游 CDN 的 https 地址；其它域名会被组件丢弃（退回昵称首字）。 */
+  avatar?: string | null;
+}
 export function ZzzStatsApp(props: {
   adapter: LoginAdapter;
-  onComplete?: (report: Report, context: { runId: string }) => void;
+  onComplete?: (report: Report, context: { runId: string; account?: LoginAccount | null }) => void;
   renderReport?: (report: Report, context: { runId: string }) => ReactNode;
   /** Already-prepared report shown by the intro's sample entry; never touches the adapter. */
   sampleReport?: Report | null;
+  /**
+   * 上一次同步的档案（服务端 resume 或本地缓存）：首帧就是「已解锁」，
+   * 不再退回示例，也不会再出现一个空着的关联入口。
+   */
+  initialReport?: Report | null;
+  /** 与 initialReport 配套的账号身份，顶部绳匠格的昵称与头像靠它还原。 */
+  initialAccount?: LoginAccount | null;
   /** Sample archive tabs rendered inside the landing page. */
   demoImages?: LoginDemoEntry[] | null;
   /** Rotating greeters; purely illustrative. */

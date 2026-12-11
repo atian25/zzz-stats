@@ -65,6 +65,12 @@ const EXPIRED_TEXT = '信号中断了，再试一次吧';
 /** 倒计时用 mm:ss，比「剩余 118 秒」更像信号有效期。 */
 const fmtClock = seconds => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 
+/*
+ * 头像最终会变成 `<img src>`：只放行米哈游自家 CDN 的 https 地址。
+ * 采集事件与「恢复上一次同步」两个入口共用这一条，上游把字段改成追踪像素时两边都挡得住。
+ */
+const AVATAR_URL = /^https:\/\/[a-z0-9.-]+\.(?:mihoyo|miyoushe|hoyoverse)\.com\//i;
+
 // Adapters must not expose credentials. Fail closed if an error/log nevertheless
 // contains one; never stringify arbitrary Error objects or event payloads.
 function safeText(value, fallback = '') {
@@ -98,7 +104,7 @@ function projectEvent(event) {
      * 头像是米游社账号域给的，最终会变成 `<img src>`：
      * 只放行米哈游自家 CDN 的 https 地址，其余一律丢弃（防上游把它改成追踪像素）。
      */
-    data.avatar = typeof d.avatar === 'string' && /^https:\/\/[a-z0-9.-]+\.(?:mihoyo|miyoushe|hoyoverse)\.com\//i.test(d.avatar) ? d.avatar : undefined;
+    data.avatar = typeof d.avatar === 'string' && AVATAR_URL.test(d.avatar) ? d.avatar : undefined;
   } else if (event.type === 'log') data.text = safeText(d.text);
   else if (event.type === 'error') data.message = safeText(d.message, '采集失败，请重新开始');
   else if (event.type === 'cancelled') data.reason = safeText(d.reason, '已取消');
@@ -190,7 +196,7 @@ export function LoginPanel({ qr = null, countdown = null, masked = false, status
    * 都拿不到就显示「绳匠」——**不虚构身份**。称号/UID 不在卡片里重复（下方档案已有）。
    */
   const meName = safeText(account?.nickname, '') || safeText(archive?.meta?.nickname, '') || '绳匠';
-  const meAvatar = typeof account?.avatar === 'string' && /^https?:\/\//.test(account.avatar) ? account.avatar : '';
+  const meAvatar = typeof account?.avatar === 'string' && AVATAR_URL.test(account.avatar) ? account.avatar : '';
   /*
    * 扫码态文案：邀请语与收尾句按代理人性格适配（`agents.json` 的 invite），
    * 中间那句授权指引是**功能性的**，固定写「米游社 App」——这是这条采集链路
@@ -460,20 +466,23 @@ export function CollectionStatus({ events = [], connection = '', limit = 4 }) {
  *
  * report 是**档案数据**，与 phase 分开存：重新授权/同步失败都不得把它清掉，
  * 否则用户已有的档案会退回示例。sample 只标记「当前 report 是示例」。
+ *
+ * 页面刷新后宿主能把上一次同步还回来（`initialReport` / `initialAccount`），
+ * 这时首帧就该是 STATE 04：档案在、顶部绳匠头像也在，和「刚同步完」长得一样。
  */
-const initialState = () => ({
-  phase: 'idle',
-  status: '等待扫码',
+const initialState = (report = null, account = null) => ({
+  phase: report ? 'unlocked' : 'idle',
+  status: report ? '已完成' : '等待扫码',
   busy: false,
   error: '',
   qr: null,
   masked: false,
   events: [],
   connection: '',
-  report: null,
+  report,
   sample: false,
   runId: null,
-  account: null,
+  account,
 });
 function closeSubscription(run) {
   run.stopRequested = true;
@@ -499,18 +508,26 @@ function closeSubscription(run) {
  * urlState (optional): { read(): 'home'|'sample'|'scan', write(view), subscribe(fn) }
  * lets the host mirror the view into the URL so refresh/back work. The component
  * never touches history itself — that stays the host's decision.
+ *
+ * initialReport / initialAccount (optional): the previous sync, restored by the
+ * host (server-side resume or a local cache). They seed the unlocked state, so a
+ * refreshed page looks exactly like the moment the sync finished — report below,
+ * the runner's nickname/avatar at the top. They may arrive after mount; late
+ * values only fill an empty state and never override a running flow.
  */
-export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, demoImages, agentPool, urlState }) {
-  const [state, setState] = useState(initialState);
+export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, demoImages, agentPool, urlState, initialReport = null, initialAccount = null }) {
+  const [state, setState] = useState(() => initialState(initialReport, initialAccount));
   const [previousAdapter, setPreviousAdapter] = useState(() => adapter);
   if (previousAdapter !== adapter) {
     setPreviousAdapter(() => adapter);
-    setState(initialState());
+    setState(initialState(initialReport, initialAccount));
   }
   const [, tick] = useState(0);
   const active = useRef(null);
   /* 关闭浮窗时保留的扫码会话；过期或续不上就丢弃。 */
   const resume = useRef(null);
+  /* 最近一次扫码得到的账号身份：报表的 meta 只有昵称/UID，头像只在这条事件里。 */
+  const lastAccount = useRef(null);
   const mounted = useRef(true);
   const complete = useRef(onComplete);
   complete.current = onComplete;
@@ -524,6 +541,27 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, d
     mounted.current = true;
     return () => { mounted.current = false; dispose(); };
   }, [adapter]);
+
+  /*
+   * 恢复的档案是**异步**到达的：宿主要等 `zzz_resume` 回来，浏览器要等 IndexedDB。
+   * 首帧就带上的那份由 `initialState` 直接落位；晚到的在这里补进去。
+   *
+   * 只补「还空着」的位置：页面已经进入扫码/同步、或已经有真实档案（含用户主动
+   * 打开的示例）时，眼前这一条流程才是他要看的，不能被晚到的缓存顶掉。
+   */
+  useEffect(() => {
+    if (!initialReport && !initialAccount) return;
+    setState(previous => {
+      if (previous.phase !== 'idle' || previous.report || previous.sample || previous.events.length) return previous;
+      return {
+        ...previous,
+        phase: initialReport ? 'unlocked' : previous.phase,
+        status: initialReport ? '已完成' : previous.status,
+        report: initialReport ?? null,
+        account: initialAccount ?? null,
+      };
+    });
+  }, [initialReport, initialAccount]);
 
   // This effect never starts I/O. StrictMode's effect replay cannot create runs.
   useEffect(() => {
@@ -659,7 +697,10 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, d
         return { ...s, qr: { dataUrl: data.dataUrl, ttlMs: data.ttlMs, expiresAt: data.ttlMs ? issued + data.ttlMs : null },
                  masked: revealed ? s.masked : false, status: revealed ? s.status : '等待扫码' };
       });
-      else if (type === 'account') update(run, s => ({ ...s, phase: 'syncing', masked: true, status: '已登录并查到角色', account: { nickname: safeText(data.nickname), uid: safeText(data.uid), avatar: data.avatar ?? null } }));
+      else if (type === 'account') {
+        lastAccount.current = { nickname: safeText(data.nickname), uid: safeText(data.uid), avatar: data.avatar ?? null };
+        update(run, s => ({ ...s, phase: 'syncing', masked: true, status: '已登录并查到角色', account: lastAccount.current }));
+      }
       else if (type === 'error') fail(data.message);
       else if (type === 'cancelled') {
         run.finished = true;
@@ -677,9 +718,13 @@ export function ZzzStatsApp({ adapter, onComplete, renderReport, sampleReport, d
           if (!current(run)) return;
           if (!report || typeof report !== 'object') { fail('没有收到有效报表，请重新开始'); return; }
           update(run, s => ({ ...s, phase: 'unlocked', busy: false, status: '已完成', report, sample: false }));
-          // Host callback errors are not transport failures and must not trigger
-          // another fetch, clear the report, or leak an arbitrary error message.
-          try { complete.current?.(report, { runId: run.runId }); } catch { /* host owns callback errors */ }
+          /*
+           * 账号身份要一起交给宿主：报表里没有头像，宿主想「下次刷新还显示这个人」
+           * 只能在这里把它随报表一起存下来。
+           * Host callback errors are not transport failures and must not trigger
+           * another fetch, clear the report, or leak an arbitrary error message.
+           */
+          try { complete.current?.(report, { runId: run.runId, account: lastAccount.current }); } catch { /* host owns callback errors */ }
         }).catch(error => { if (current(run)) fail(error?.message); });
       }
     };
