@@ -1350,16 +1350,11 @@
 .zzz-login-duo {
   position: relative;
   width: 100%;
-  --duo-slot: 120px;
-  --duo-row-gap: 10px;
-  padding: 26px 32px 22px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, .035);
-}
-.zzz-login-duo[data-state=linked] {
   --duo-slot: 72px;
   --duo-row-gap: 8px;
   padding: 16px 24px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .035);
 }
 .zzz-login-duo-main {
   display: grid;
@@ -1749,14 +1744,6 @@
   height: 2px;
   background: var(--zzz-login-accent);
 }
-.zzz-login-archive-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
 .zzz-login-archive h2 {
   margin: 0;
   font-size: clamp(18px, 2vw, 22px);
@@ -1821,25 +1808,6 @@
     transform: none;
   }
 }
-.zzz-login-share {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--zzz-login-dim);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  transition: color .15s ease, background .15s ease;
-}
-.zzz-login-share:hover {
-  color: var(--zzz-login-accent);
-  background: rgba(255, 255, 255, .05);
-}
 .zzz-login-syncbar {
   position: relative;
   height: 4px;
@@ -1890,11 +1858,8 @@
 }
 @media (max-width: 860px) {
   .zzz-login-duo {
-    --duo-slot: 96px;
-    padding: 22px 24px 18px;
-  }
-  .zzz-login-duo[data-state=linked] {
     --duo-slot: 64px;
+    padding: 18px 20px 16px;
   }
   .zzz-login-duo-main {
     column-gap: 20px;
@@ -1917,13 +1882,10 @@
     margin-bottom: 8px;
   }
   .zzz-login-duo {
-    --duo-slot: 76px;
-    --duo-row-gap: 8px;
-    padding: 18px 16px 16px;
-    border-radius: 14px;
-  }
-  .zzz-login-duo[data-state=linked] {
     --duo-slot: 56px;
+    --duo-row-gap: 8px;
+    padding: 16px 16px 14px;
+    border-radius: 14px;
   }
   .zzz-login-duo-main {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
@@ -1962,11 +1924,8 @@
 }
 @media (max-width: 380px) {
   .zzz-login-duo {
-    --duo-slot: 64px;
-    padding: 16px 12px 14px;
-  }
-  .zzz-login-duo[data-state=linked] {
     --duo-slot: 52px;
+    padding: 14px 12px 12px;
   }
   .zzz-login-duo-main {
     column-gap: 10px;
