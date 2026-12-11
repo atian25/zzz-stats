@@ -13,7 +13,7 @@
  * 为什么不是全局缓存：App 是多人共用的服务，只要有「最近一次登录」这种全局槽位，
  * B 打开点一下就能看到 A 的抽卡记录。票据的 AAD 绑定了 token，搬到别的会话解不开。
  */
-import { collect, login as sdkLogin } from '@atian25/zzz-stats-sdk';
+import { collect, login as sdkLogin, restoreSession } from '@atian25/zzz-stats-sdk';
 import { createRunService } from '@atian25/zzz-stats-core-service';
 import type { RunEvent, RunState } from '@atian25/zzz-stats-core-service';
 import { prepareReport } from './report.js';
@@ -149,16 +149,16 @@ interface LoginSessionRef {
 }
 
 function revive(stored: StoredLogin): LoginSessionRef {
-  return {
-    channel: 'node',
+  /*
+   * 用 SDK 的 `restoreSession` 重建，而不是在这里手拼 {channel, cookieHeader, close}：
+   * 手拼的是 SDK 的内部形状，字段一改就会在 `collect()` 的参数校验里炸，而且报错点在采集阶段。
+   */
+  return restoreSession({
     gameUid: stored.gameUid,
+    cookieHeader: stored.cookie,
     nickname: stored.nickname,
     avatar: stored.avatar,
-    region: 'prod_gf_cn',
-    cookieHeader: stored.cookie,
-    // 自带 Cookie 的 session 没有连接要关（见 SDK：`collect` 不关闭借入的 session）。
-    close: async () => {},
-  };
+  }) as LoginSessionRef;
 }
 
 /** 从内核给的 session 里摘出能重建票据的字段；缺 `cookieHeader` 就不签。 */
