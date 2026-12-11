@@ -126,10 +126,15 @@ function adoptSession(sid: string): void {
   }
 }
 
-export interface RestoredRun { runId: string; status: string }
+export interface RestoredRun {
+  runId: string;
+  status: string;
+  /** 采集时的账号身份：刷新后顶部绳匠格靠它显示同一个头像与昵称。 */
+  account: { nickname: string | null; uid: string | null; avatar: string | null } | null;
+}
 
 /**
- * 宿主里恢复上一次同步（会话身份 + 最近那条 run）。
+ * 宿主里恢复上一次同步（会话身份 + 最近那条 run + 账号身份）。
  *
  * 浏览器里没有 MCP 客户端，恢复走自己的 IndexedDB（见 `web/cache.ts`），不进这里。
  * 失败不抛：恢复只是锦上添花，拿不到就当没有，用户点「开启」照常重新同步。
@@ -138,11 +143,12 @@ export async function restoreFromHost(client: Client): Promise<RestoredRun | nul
   try {
     const data = await callTool<{
       runId: string | null; status: string; session: string | null; ticket: string | null;
+      account: { nickname: string | null; uid: string | null; avatar: string | null } | null;
     }>(client, 'zzz_resume', {});
     if (!data?.runId) return null;
     if (data.session) adoptSession(data.session);
     saveTicket(data.ticket);
-    return { runId: data.runId, status: data.status };
+    return { runId: data.runId, status: data.status, account: data.account ?? null };
   } catch (error) {
     console.warn('[zzz-adapter] 恢复上一次同步失败', error);
     return null;

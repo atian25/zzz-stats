@@ -77,6 +77,15 @@ export const resumeOutput = z.object({
   session: z.string().nullable(),
   /** 加密登录票据，配合同一个 token 才解的开，用于服务重启后免扫码。 */
   ticket: z.string().nullable(),
+  /**
+   * 采集时的账号身份：刷新后顶部绳匠格要还原成已绑定的样子（头像 + 昵称）。
+   * 头像只在登录会话/票据里，报表的 `meta` 没有这个字段。
+   */
+  account: z.object({
+    nickname: z.string().nullable(),
+    uid: z.string().nullable(),
+    avatar: z.string().nullable(),
+  }).nullable(),
 });
 
 /** 把浏览器里刚完成的 run 挂到 TRAE 账号（宿主内页面采集完成后调一次）。 */

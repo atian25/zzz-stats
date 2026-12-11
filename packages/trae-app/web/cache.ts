@@ -19,10 +19,21 @@ const DB_VERSION = 1;
 /** 只留最近一份：用户关心的是「我刚才那份」。 */
 const LAST_KEY = 'last';
 
+export interface CachedAccount {
+  nickname?: string | null;
+  uid?: string | null;
+  avatar?: string | null;
+}
+
 export interface CachedReport {
   runId: string;
   savedAt: number;
   report: unknown;
+  /**
+   * 采集时的账号身份。报表的 `meta` 只有昵称与 UID，**头像是账号域的字段**，
+   * 不跟着存一份，刷新后顶部绳匠格就只剩个昵称首字。
+   */
+  account?: CachedAccount | null;
 }
 
 function openDb(): Promise<IDBDatabase | null> {
@@ -63,9 +74,9 @@ function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRe
   });
 }
 
-/** 存下这次同步的报表；失败（隐私模式、配额满）不影响任何流程。 */
-export async function saveLastReport(runId: string, report: unknown): Promise<void> {
-  const entry: CachedReport = { runId, savedAt: Date.now(), report };
+/** 存下这次同步的报表与账号身份；失败（隐私模式、配额满）不影响任何流程。 */
+export async function saveLastReport(runId: string, report: unknown, account: CachedAccount | null = null): Promise<void> {
+  const entry: CachedReport = { runId, savedAt: Date.now(), report, account };
   await run('readwrite', (store) => store.put(entry, LAST_KEY));
 }
 

@@ -462,14 +462,14 @@ export async function cancel(subject: string, runId: string): Promise<{ ok: bool
 }
 
 /** 账号的最近一次 run（面板刚打开时用它决定显示什么）。 */
-export async function resume(subject: string): Promise<{ runId: string; status: RunStatus; nickname: string | null } | null> {
+export async function resume(subject: string): Promise<{ runId: string; status: RunStatus; nickname: string | null; uid: string | null } | null> {
   const runId = latest.get(subject);
   if (!runId) return null;
   const id = owned(subject, runId);
   if (!id) { latest.delete(subject); return null; }
   const state = await service.state(id);
   if (!state) { latest.delete(subject); return null; }
-  return { runId: id, status: statusOf(state), nickname: state.nickname ?? null };
+  return { runId: id, status: statusOf(state), nickname: state.nickname ?? null, uid: state.uid ?? null };
 }
 
 export type RestoredRun = {
@@ -478,23 +478,49 @@ export type RestoredRun = {
   nickname: string | null;
   session: string | null;
   ticket: string | null;
+  account: RestoredAccount | null;
+};
+
+/** 采集到的账号身份：报表里只有昵称/UID，**头像不在报表里**，只能从这里还原。 */
+export type RestoredAccount = {
+  nickname: string | null;
+  uid: string | null;
+  avatar: string | null;
 };
 
 /**
- * 宿主里的页面刷新后，把上一次同步整个还回去（run + 页面会话 token + 票据）。
+ * 宿主里的页面刷新后，把上一次同步整个还回去（run + 页面会话 token + 票据 + 账号身份）。
  *
  * 只回最近一条，且必须还在内存里（30 分钟 TTL）：跑完太久就让它重新同步，
  * 不要给一条取不到报表的 runId 让页面自己去撞。
  * 票据的 AAD 绑定了页面 token，所以 `session` 为 null 时票据也不给（给了也解不开）。
+ *
+ * 账号资料顺带一起回：页面刷新后顶部那个「绳匠」格子要还原成已绑定态（头像 + 昵称），
+ * 这些字段只存在于登录会话与票据里，报表的 `meta` 拿不到头像。
+ * 会话已经不在了（服务重启）就退回票据里那份；两样都没有就只给 run 状态里的昵称/UID。
  */
 export async function restore(subject: string): Promise<RestoredRun | null> {
   const current = await resume(subject);
   if (!current) { pageSessions.delete(subject); return null; }
   const session = pageSessions.get(subject) ?? null;
+  const pageSubject = session ? `${WEB_PREFIX}${session}` : null;
+  const ticket = pageSubject ? loginTickets.get(pageSubject) ?? null : null;
+  const login = pageSubject ? loginSessions.get(pageSubject)?.session ?? null : null;
+  // 票据里就是同一份账号资料（昵称/游戏 UID/头像），只是不带 Cookie 出去。
+  const stored = !login && pageSubject && ticket ? openTicket(pageSubject, ticket) : null;
+  const uid = String(login?.gameUid ?? stored?.gameUid ?? current.uid ?? '') || null;
+  const avatar = login?.avatar ?? stored?.avatar ?? (uid ? avatarByUid.get(uid) : null) ?? null;
   return {
-    ...current,
+    runId: current.runId,
+    status: current.status,
+    nickname: current.nickname,
     session,
-    ticket: session ? loginTickets.get(`${WEB_PREFIX}${session}`) ?? null : null,
+    ticket,
+    account: {
+      nickname: login?.nickname ?? stored?.nickname ?? current.nickname ?? null,
+      uid,
+      avatar,
+    },
   };
 }
 

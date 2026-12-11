@@ -181,11 +181,12 @@ export default defineApp({
     },
 
     /*
-     * 宿主里的页面刷新后调这个：把上一次同步的 run、页面会话 token 与登录票据还回去。
+     * 宿主里的页面刷新后调这个：把上一次同步的 run、页面会话 token、登录票据与账号身份还回去。
      *
      * 为什么必须走账号侧：iframe 的 origin 是 `trae-mcp-app://<实例 id>`，每次刷新都会换，
      * localStorage / IndexedDB / `#run=` 全部随之清空。只有服务端（按 TRAE 账号）还记得。
-     * 页面拿到同一个 token 后，`/zzz/*` 上的身份、登录态、归属就都对上了。
+     * 页面拿到同一个 token 后，`/zzz/*` 上的身份、登录态、归属就都对上了；
+     * `account` 让顶部的绳匠格直接回到已绑定态（头像不在报表里，只能在这里给）。
      */
     zzz_resume: {
       description: '恢复上一次同步：把最近那条 run 与页面会话身份还给应用页面（仅应用页面调用，供刷新后续上）。',
@@ -196,7 +197,7 @@ export default defineApp({
       message: (result) => (result.runId ? '已恢复上一次同步。' : '没有可以恢复的同步。'),
       async run(_input, context) {
         const restored = await runs.restore(subjectOf(context));
-        if (!restored) return { runId: null, status: 'missing' as const, nickname: null, session: null, ticket: null };
+        if (!restored) return { runId: null, status: 'missing' as const, nickname: null, session: null, ticket: null, account: null };
         return restored;
       },
     },

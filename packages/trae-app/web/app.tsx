@@ -13,13 +13,16 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ZzzStatsApp } from '@atian25/zzz-stats-report';
-import type { LoginAgent, Report } from '@atian25/zzz-stats-report';
+import type { LoginAccount, LoginAgent, Report } from '@atian25/zzz-stats-report';
 import { callTool, createHttpAdapter, restoreFromHost, startedHere } from './adapter.js';
 import type { Client } from './adapter.js';
 import { readLastReport, saveLastReport } from './cache.js';
 import { agentPool, demoReports } from './demo.js';
 
 interface DemoEntry { key: string; label: string; report?: Report; src?: string }
+
+/** 恢复出来的上一次同步：报表 + 账号身份（头像不在报表里，见 `web/cache.ts`）。 */
+interface Restored { report: Report; account: LoginAccount | null }
 
 /**
  * `client` 只在宿主里非空：它一出现就说明宿主桥接好了，恢复要等这一刻才能开始，
@@ -34,7 +37,7 @@ export function Root({ client }: { client: Client | null }) {
    * localStorage / IndexedDB 全部清空——所以「刷新后数据还在」在宿主里只能靠账号侧恢复。
    * 报表在服务端只活 30 分钟，超过就回落到首屏示例，等用户重新同步。
    */
-  const [cached, setCached] = useState<DemoEntry | null>(null);
+  const [restored, setRestored] = useState<Restored | null>(null);
   useEffect(() => {
     let alive = true;
     void (async () => {
@@ -44,12 +47,12 @@ export function Root({ client }: { client: Client | null }) {
        * 刷几次就能白占一大块磁盘。宿主里的恢复只认服务端那一份。
        */
       if (client) {
-        const restored = await restoreFromHost(client);
-        if (!alive || !restored) return;
-        if (restored.status === 'ready') {
+        const state = await restoreFromHost(client);
+        if (!alive || !state) return;
+        if (state.status === 'ready') {
           try {
-            const report = await adapter.getReport(restored.runId);
-            if (alive) setCached({ key: 'last', label: '上次同步', report });
+            const report = await adapter.getReport(state.runId);
+            if (alive) setRestored({ report, account: state.account });
           } catch (error) {
             console.warn('[zzz] 取回上一次的报表失败', error);
           }
@@ -59,7 +62,7 @@ export function Root({ client }: { client: Client | null }) {
       }
       const entry = await readLastReport();
       if (!alive || !entry) return;
-      setCached({ key: 'last', label: '上次同步', report: entry.report as Report });
+      setRestored({ report: entry.report as Report, account: entry.account ?? null });
     })();
     return () => { alive = false; };
   }, [client, adapter]);
@@ -68,13 +71,13 @@ export function Root({ client }: { client: Client | null }) {
    * 用分享链接打开别人那份报表时也会走 done → onComplete，
    * 那时去 attach 等于把别人的档案挪到自己名下（虽然能看的内容没变，但不该发生）。
    */
-  const onComplete = useCallback((report: Report, info: { runId: string }) => {
+  const onComplete = useCallback((report: Report, info: { runId: string; account?: LoginAccount | null }) => {
     /*
      * 本地缓存只在浏览器里写：宿主 iframe 的 origin 每次刷新都会换，
      * 写进去的副本下次读不到也删不掉（孤儿数据），所以宿主里只留服务端那一份。
      */
     if (!client) {
-      void saveLastReport(info.runId, report);
+      void saveLastReport(info.runId, report, info.account ?? null);
       return;
     }
     if (!startedHere(info.runId)) return;
@@ -82,20 +85,19 @@ export function Root({ client }: { client: Client | null }) {
       console.warn('[zzz] 把这次档案挂到 TRAE 账号失败', error);
     });
   }, [client]);
-  const demos = useMemo(() => {
-    const list = demoReports as unknown as DemoEntry[];
-    /*
-     * 已经有自己的档案时就不再摆示例：首屏直接是他上次同步的那份，
-     * 标签页也只剩这一个（示例只在从没同步过时才有意义）。
-     */
-    return cached ? [cached] : list.slice(0, 1);
-  }, [cached]);
+  /*
+   * 首屏示例只在「还没有恢复出自己那份」时出现；恢复出来的档案走 `initialReport`，
+   * 不再伪装成示例——示例态没有账号身份，顶部就看不到绳匠头像。
+   */
+  const demo = (demoReports as unknown as DemoEntry[])[0] ?? null;
   return (
     <ZzzStatsApp
       adapter={adapter}
       onComplete={onComplete}
-      sampleReport={(cached?.report ?? (demoReports as unknown as DemoEntry[])[0]?.report) ?? null}
-      demoImages={demos}
+      initialReport={restored?.report ?? null}
+      initialAccount={restored?.account ?? null}
+      sampleReport={demo?.report ?? null}
+      demoImages={demo ? [demo] : null}
       agentPool={agentPool as unknown as LoginAgent[]}
     />
   );

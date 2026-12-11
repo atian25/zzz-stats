@@ -424,13 +424,21 @@
 - **宿主里刷新不能靠页面存储**：iframe 的 origin 是 `trae-mcp-app://<实例 UUID>`，每次打开/刷新
   都会换一个，localStorage / IndexedDB / `#run=` 随之全部清空（浏览器是固定 https origin，没有这问题）。
   所以「刷新后数据还在」只能走账号侧：`runs.attach()` 记下那次采集用的页面 token，
-  页面挂载后调 `zzz_resume`（app-only）拿回 `{runId, status, session, ticket}`，
+  页面挂载后调 `zzz_resume`（app-only）拿回 `{runId, status, session, ticket, account}`，
   把 token 写回内存与 localStorage，再按 `runId` 取报表。
   **不要把这个恢复做在 IndexedDB 里**——宿主里那份存储下次 origin 一变就找不到了；
   也**不要**因为 localStorage 读不到就当成新用户，那样连登录态和 run 归属一起丢。
   边界：run 只在服务端内存里活 30 分钟，进程重启或超时就只能重新同步。
   **IndexedDB 缓存只在浏览器里写**（`web/cache.ts` 的调用方按 `client` 分支）：宿主 origin 一变，
   写进去的报表副本既读不到也删不掉，刷几次就白占 MB 级磁盘——宁可没有，也不要孤儿数据。
+- **恢复出来的档案走 `initialReport` / `initialAccount`，不要再当示例（`sampleReport`）用。**
+  示例态没有账号身份：顶部右格会退回「开启专属调频档案」的空入口，刷新后看起来像掉了登录
+  （用户原话「刷新页面后，看不到上面的头像」）。账号身份（昵称 / 游戏 UID / 头像）
+  由 `zzz_resume` 从登录会话或票据里取，浏览器侧则随报表一起写进 `web/cache.ts`
+  （**报表的 `meta` 没有头像字段**，只存报表就一定会丢头像）；`onComplete` 的第二个参数
+  因此带 `account`。`initialAccount.avatar` 与采集事件同一条白名单：只放行米哈游 CDN 的 https 地址。
+  两个 prop 允许**晚到**（宿主等 `zzz_resume`、浏览器等 IndexedDB）：组件只在「还空着」时合并，
+  已经在扫码/同步的流程不会被顶掉。
 - **发起 / 扫码 / 取消只认请求里的 `subject`**（`packages/core-service` 之外的这一层自己做）：
   `runId → subject` 存在 `src/runs.ts` 里，`start` / `poll` 的本人数 / `progress` / `cancel`
   都先过 `owned()`；run 被 TTL 回收后归属记录一起清掉。**绝不接受参数里的 userId。**
